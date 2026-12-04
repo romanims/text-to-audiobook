@@ -7,6 +7,8 @@
   <title>Text to Audiobook</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 </head>
 <body>
   <main class="container">
@@ -19,9 +21,9 @@
         </svg>
       </div>
       <div>
-        <p class="eyebrow">Conversor de PDF para áudio</p>
+        <p class="eyebrow">Conversor de texto para áudio</p>
         <h1>Text to Audiobook</h1>
-        <p class="hero-copy">Transforme livros e documentos em audiolivros MP3 com vozes neurais, no seu ritmo.</p>
+        <p class="hero-copy">Transforme livros, artigos e arquivos de texto em audiolivros MP3 com vozes neurais, no seu ritmo.</p>
       </div>
     </header>
 
@@ -31,7 +33,7 @@
           <path d="M12 18.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
           <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>
         </svg>
-        Converter PDF
+        Converter texto
       </button>
       <button type="button" id="tabGuide" class="tab-btn" role="tab" aria-selected="false" aria-controls="guideView">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -49,7 +51,7 @@
           <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/>
           <path d="M12 11v6M12 7.5v.01"/>
         </svg>
-        <p><strong>Como funciona:</strong> configure o acesso, escolha seu PDF e personalize a narração. Você poderá ouvir e baixar o MP3 ao final.</p>
+        <p><strong>Como funciona:</strong> configure o acesso, escolha seu arquivo de texto ou documento e personalize a narração. Você poderá ouvir e baixar o MP3 ao final.</p>
       </div>
 
       <details class="step-section" open>
@@ -65,307 +67,4 @@
         <div class="step-content">
           <div class="field">
             <label for="authCredential">Senha de acesso</label>
-            <input type="password" id="authCredential" autocomplete="off" placeholder="Digite a senha que você recebeu" />
-            <small class="field-help">Informe a senha de convite enviada para você. Ela fica salva somente neste navegador.</small>
-          </div>
-
-          <div class="row">
-            <div class="field">
-              <label for="providerSelect">Provedor de voz</label>
-              <select id="providerSelect">
-                <option value="google">Google Cloud TTS</option>
-                <option value="elevenlabs">ElevenLabs</option>
-              </select>
-            </div>
-
-            <div class="field">
-              <label for="voiceSelect">Voz da narração</label>
-              <select id="voiceSelect"></select>
-            </div>
-          </div>
-
-          <div class="field">
-            <div class="range-label">
-              <label for="speedRange">Velocidade</label>
-              <output id="speedValue" for="speedRange">1.00x</output>
-            </div>
-            <input type="range" id="speedRange" min="0.7" max="1.2" step="0.05" value="1.0" />
-            <div class="range-scale" aria-hidden="true">
-              <span>Mais calma</span>
-              <span>Mais rápida</span>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <details class="step-section" open>
-        <summary>
-          <span class="step-number">2</span>
-          <span class="step-heading">
-            <strong>Escolha o documento</strong>
-            <small>Envie o PDF e defina o intervalo de páginas</small>
-          </span>
-          <span class="chevron" aria-hidden="true"></span>
-        </summary>
-
-        <div class="step-content">
-          <div class="field">
-            <label for="pdfFile">Arquivo PDF</label>
-            <div class="file-field">
-              <input type="file" id="pdfFile" accept="application/pdf" />
-            </div>
-            <small class="field-help">O documento é processado diretamente no seu navegador.</small>
-          </div>
-
-          <div id="pageRangeRow" class="row hidden">
-            <div class="field">
-              <label for="startPageInput">Página inicial (pula sumário/ISBN)</label>
-              <input type="number" id="startPageInput" min="1" value="1" />
-            </div>
-            <div class="field">
-              <label for="endPageInput">Página final</label>
-              <input type="number" id="endPageInput" min="1" value="1" />
-            </div>
-          </div>
-
-          <div id="estimateBox" class="estimate-box hidden">
-            <p id="estimateSummary" class="estimate-summary"></p>
-            <ul id="estimateList" class="estimate-list"></ul>
-            <small>Valores estimados fora da franquia gratuita mensal de cada serviço (cotação de referência: US$ 1 = R$ 5,80).</small>
-          </div>
-        </div>
-      </details>
-
-      <details class="step-section" open>
-        <summary>
-          <span class="step-number">3</span>
-          <span class="step-heading">
-            <strong>Ajuste de pronúncias e leitura</strong>
-            <small>Etapa opcional com análise por IA</small>
-          </span>
-          <span class="tag">Opcional</span>
-          <span class="chevron" aria-hidden="true"></span>
-        </summary>
-
-        <div class="step-content">
-          <p class="section-description">A IA identifica a obra, sugere a página inicial sem sumário/ISBN e ajusta a leitura de nomes, lugares e expressões antes da conversão.</p>
-          <button type="button" id="analyzeBtn" class="button button-secondary">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m12 3 1.15 3.35L16.5 7.5l-3.35 1.15L12 12l-1.15-3.35L7.5 7.5l3.35-1.15L12 3ZM18.5 13l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3ZM6 13l.85 2.15L9 16l-2.15.85L6 19l-.85-2.15L3 16l2.15-.85L6 13Z"/>
-            </svg>
-            <span id="analyzeBtnLabel">Analisar obra, páginas e pronúncias</span>
-          </button>
-
-          <div id="aiPanel" class="pronunciation-panel hidden">
-            <p id="detectedBookInfo" class="book-info"></p>
-            <div class="field">
-              <label for="genreSelect">Estilo de leitura (Prosódia)</label>
-              <select id="genreSelect">
-                <option value="prosa">Prosa / Romance (fluxo contínuo de parágrafos)</option>
-                <option value="poesia">Poesia / Versos (preserva quebras e pausas curtas)</option>
-                <option value="tecnico">Técnico / Estudo (pausas entre tópicos e limpeza de listas)</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="pronunciationBox">Dicionário de pronúncia</label>
-              <textarea id="pronunciationBox" rows="5" placeholder="Original = Como ler"></textarea>
-              <small class="field-help">Uma expressão por linha. Você pode revisar, adicionar ou remover sugestões.</small>
-            </div>
-          </div>
-        </div>
-      </details>
-
-      <div class="primary-action">
-        <div>
-          <strong>Pronto para criar seu audiolivro?</strong>
-          <span>O tempo de geração depende do tamanho do documento.</span>
-        </div>
-        <button type="button" id="convertBtn" class="button button-primary">
-          Gerar audiolivro
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M5 12h14M14 7l5 5-5 5"/>
-          </svg>
-        </button>
-      </div>
-
-      <div id="statusBox" class="status-box hidden" role="status" aria-live="polite">
-        <div class="status-heading">
-          <span class="status-pulse" aria-hidden="true"></span>
-          <p id="statusText">Preparando...</p>
-        </div>
-        <div class="progress-bar" aria-hidden="true">
-          <div id="progressFill" class="progress-fill"></div>
-        </div>
-      </div>
-
-      <div id="resultBox" class="result-box hidden">
-        <div class="result-heading">
-          <span class="success-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <path d="m7 12 3 3 7-7"/>
-            </svg>
-          </span>
-          <div>
-            <p class="result-kicker">Conversão concluída</p>
-            <h2>Seu audiolivro está pronto</h2>
-            <p>Ouça uma prévia ou salve o arquivo MP3 no seu dispositivo.</p>
-          </div>
-        </div>
-        <audio id="audioPlayer" controls></audio>
-        <a id="downloadBtn" class="button btn-download" download="audiolivro.mp3">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>
-          </svg>
-          <span>
-            <strong>Baixar audiolivro</strong>
-            <small>Arquivo MP3</small>
-          </span>
-          <svg class="download-arrow" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M9 18l6-6-6-6"/>
-          </svg>
-        </a>
-      </div>
-    </section>
-
-    <!-- ABA 2: GUIA DE APIS E VOZES -->
-    <section id="guideView" class="workspace guide-view hidden" role="tabpanel" aria-labelledby="tabGuide">
-      <div class="guide-header">
-        <p class="eyebrow">Referência rápida</p>
-        <h2>Como escolher o motor e a voz ideais</h2>
-        <p>Cada tecnologia equilibra naturalidade, velocidade e franquia gratuita mensal de forma diferente. Veja o que funciona melhor para o seu arquivo.</p>
-      </div>
-
-      <div class="guide-section">
-        <h3>1. Motores de Voz (APIs)</h3>
-        <div class="guide-grid">
-          <article class="guide-card">
-            <div class="guide-card-top">
-              <strong>Google Cloud TTS — Neural2</strong>
-              <span class="guide-badge">Equilíbrio Ideal</span>
-            </div>
-            <p>Vozes neurais de última geração do Google em Português do Brasil. Mantém entonação natural mesmo em leituras longas e aceita velocidade até <strong>1.50x</strong>.</p>
-            <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> livros completos, artigos longos e estudos.</li>
-              <li><strong>Franquia gratuita:</strong> 1 milhão de caracteres/mês (~15h de áudio).</li>
-            </ul>
-          </article>
-
-          <article class="guide-card">
-            <div class="guide-card-top">
-              <strong>Google Cloud TTS — WaveNet</strong>
-              <span class="guide-badge">Alta Cota</span>
-            </div>
-            <p>Modelo neural leve e estável, com dicção bem marcada e excelente rendimento para documentos extensos ou apostilas.</p>
-            <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> apostilas, leis, PDFs técnicos e revisões rápidas.</li>
-              <li><strong>Franquia gratuita:</strong> 4 milhões de caracteres/mês (~60h de áudio).</li>
-            </ul>
-          </article>
-
-          <article class="guide-card">
-            <div class="guide-card-top">
-              <strong>ElevenLabs (Multilingual v2)</strong>
-              <span class="guide-badge">Ultra Expressiva</span>
-            </div>
-            <p>Síntese com respiração, pausas dramáticas e pronúncia nativa de nomes estrangeiros (italiano, inglês, francês) misturados ao texto em português. Velocidade de <strong>0.70x a 1.20x</strong>.</p>
-            <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> contos, crônicas, trechos literários e diálogos.</li>
-              <li><strong>Franquia gratuita:</strong> 10 mil caracteres/mês (~10 min de áudio).</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-
-      <div class="guide-section">
-        <h3>2. Catálogo de Vozes</h3>
-
-        <p class="guide-subhead">Google Cloud TTS (Português do Brasil)</p>
-        <div class="voice-list">
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-B</strong>
-              <span>Masculina • Timbre claro, neutro e natural</span>
-            </div>
-            <span class="voice-use">Não-ficção e livros gerais</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-A</strong>
-              <span>Feminina • Timbre expressivo e articulado</span>
-            </div>
-            <span class="voice-use">Romances e artigos</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-C</strong>
-              <span>Feminina • Tom mais suave e acolhedor</span>
-            </div>
-            <span class="voice-use">Leitura noturna / crônicas</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>WaveNet-B / WaveNet-A</strong>
-              <span>Masculina e Feminina • Dicção firme e econômica</span>
-            </div>
-            <span class="voice-use">Textos longos e apostilas</span>
-          </div>
-        </div>
-
-        <p class="guide-subhead">ElevenLabs (Multilíngue v2)</p>
-        <div class="voice-list">
-          <div class="voice-item">
-            <div>
-              <strong>Rachel</strong>
-              <span>Feminina • Narrativa calma, equilibrada e intimista</span>
-            </div>
-            <span class="voice-use">Ficção literária e memórias</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Sarah</strong>
-              <span>Feminina • Suave, fluida e expressiva</span>
-            </div>
-            <span class="voice-use">Contos e diálogos</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Adam</strong>
-              <span>Masculina • Grave, profunda e envolvente</span>
-            </div>
-            <span class="voice-use">Audiolivros clássicos e ensaios</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Daniel</strong>
-              <span>Masculina • Firme, jornalística e bem pausada</span>
-            </div>
-            <span class="voice-use">Biografias e não-ficção</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Charlotte</strong>
-              <span>Feminina • Tom literário e elegante</span>
-            </div>
-            <span class="voice-use">Poesia e prosa poética</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="guide-section">
-        <h3>3. Curadoria Automática com IA (Gemini)</h3>
-        <div class="guide-tips">
-          <p><strong>Corte de páginas pré-textuais:</strong> a IA lê as primeiras páginas do PDF para identificar onde terminam capa, ficha catalográfica (ISBN/CDD) e sumário, ajustando a página inicial automaticamente.</p>
-          <p><strong>Limpeza de cabeçalhos repetitivos:</strong> títulos de capítulos ou nomes de autores que se repetem no topo/rodapé de todas as páginas são removidos para não interromper frases no meio.</p>
-          <p><strong>Prosódia por gênero:</strong> em <em>Poesia</em>, as quebras de verso ganham pausas curtas; em <em>Prosa</em>, linhas quebradas são unidas em parágrafos contínuos.</p>
-        </div>
-      </div>
-    </section>
-
-    <footer>
-      Seus arquivos permanecem no navegador. Apenas o texto necessário é enviado ao provedor de voz escolhido.
-    </footer>
-  </main>
-
-  <script src="app.js"></script>
-</body>
-</html>
+            <input type="
