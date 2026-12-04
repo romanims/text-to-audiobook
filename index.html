@@ -46,6 +46,17 @@
         <input type="file" id="pdfFile" accept="application/pdf" />
       </div>
 
+      <div id="pageRangeRow" class="row hidden" style="margin-top: 10px;">
+        <div class="field">
+          <label for="startPageInput">Página inicial (pula sumário/ISBN)</label>
+          <input type="number" id="startPageInput" min="1" value="1" />
+        </div>
+        <div class="field">
+          <label for="endPageInput">Página final</label>
+          <input type="number" id="endPageInput" min="1" value="1" />
+        </div>
+      </div>
+
       <div id="estimateBox" class="field hidden" style="background: #0f172a; padding: 14px 16px; border-radius: 8px; border: 1px solid #334155; margin-top: 12px;">
         <p id="estimateSummary" style="margin: 0 0 10px 0; font-weight: 600; color: #f8fafc; font-size: 0.95rem;"></p>
         <ul id="estimateList" style="margin: 0; padding-left: 18px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.7;"></ul>
@@ -55,11 +66,21 @@
       </div>
 
       <button type="button" id="analyzeBtn" class="btn-primary" style="background: #334155; margin-bottom: 10px;">
-        1. Analisar Obra e Pronúncias (IA)
+        1. Analisar Obra, Páginas e Pronúncias (IA)
       </button>
 
       <div id="aiPanel" class="field hidden" style="background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155;">
-        <p id="detectedBookInfo" style="margin: 0 0 8px 0; font-size: 0.9rem; color: #38bdf8;"></p>
+        <p id="detectedBookInfo" style="margin: 0 0 10px 0; font-size: 0.9rem; color: #38bdf8;"></p>
+
+        <div class="field" style="margin-bottom: 10px;">
+          <label for="genreSelect">Estilo de Leitura (Prosódia)</label>
+          <select id="genreSelect">
+            <option value="prosa">Prosa / Romance (fluxo contínuo de parágrafos)</option>
+            <option value="poesia">Poesia / Versos (preserva quebras e pausas curtas)</option>
+            <option value="tecnico">Técnico / Estudo (pausas entre tópicos e limpeza de listas)</option>
+          </select>
+        </div>
+
         <label for="pronunciationBox">Dicionário de Pronúncia (editável — formato: Original = Como ler)</label>
         <textarea id="pronunciationBox" rows="5" style="width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 0.85rem;"></textarea>
         <small>Você pode adicionar ou editar linhas antes de gerar o áudio.</small>
