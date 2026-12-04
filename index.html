@@ -16,27 +16,29 @@
 
     <section class="card">
       <div class="field">
-        <label for="authCredential">Código de Acesso (Beta) ou Google Cloud API Key</label>
-        <input type="password" id="authCredential" placeholder="Digite o código de acesso ou AIzaSy..." />
-        <small>Use o código de convite para testar gratuitamente ou cole sua própria API Key.</small>
+        <label for="authCredential">Código de Acesso (Beta) ou API Key (Google / ElevenLabs)</label>
+        <input type="password" id="authCredential" placeholder="Digite o código de acesso, AIzaSy... ou sk_..." />
+        <small>Use o código de convite para testar ou cole sua própria chave do Google Cloud ou ElevenLabs.</small>
       </div>
 
       <div class="row">
         <div class="field">
-          <label for="voiceSelect">Voz (Português - Brasil)</label>
-          <select id="voiceSelect">
-            <option value="pt-BR-Neural2-B">Neural2-B (Masculina - Natural)</option>
-            <option value="pt-BR-Neural2-A">Neural2-A (Feminina - Natural)</option>
-            <option value="pt-BR-Neural2-C">Neural2-C (Feminina - Suave)</option>
-            <option value="pt-BR-Wavenet-B">WaveNet-B (Masculina - Cota 4M)</option>
-            <option value="pt-BR-Wavenet-A">WaveNet-A (Feminina - Cota 4M)</option>
+          <label for="providerSelect">Motor de Voz (Provedor)</label>
+          <select id="providerSelect">
+            <option value="google">Google Cloud TTS (Cota Mensal Alta)</option>
+            <option value="elevenlabs">ElevenLabs (Ultra Natural / Multilíngue)</option>
           </select>
         </div>
 
         <div class="field">
-          <label for="speedRange">Velocidade: <span id="speedValue">1.00x</span></label>
-          <input type="range" id="speedRange" min="0.7" max="1.5" step="0.05" value="1.0" />
+          <label for="voiceSelect">Voz</label>
+          <select id="voiceSelect"></select>
         </div>
+      </div>
+
+      <div class="field">
+        <label for="speedRange">Velocidade: <span id="speedValue">1.00x</span></label>
+        <input type="range" id="speedRange" min="0.7" max="1.2" step="0.05" value="1.0" />
       </div>
 
       <div class="field">
