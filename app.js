@@ -4,6 +4,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
 
 const authCredentialInput = document.getElementById("authCredential");
+const providerSelect = document.getElementById("providerSelect");
 const voiceSelect = document.getElementById("voiceSelect");
 const speedRange = document.getElementById("speedRange");
 const speedValue = document.getElementById("speedValue");
@@ -28,6 +29,45 @@ const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
 let cachedExtractedText = "";
+
+const VOICES_BY_PROVIDER = {
+  google: [
+    { id: "pt-BR-Neural2-B", label: "Neural2-B (Masculina - Natural)", fileTag: "Google_Neural2-B" },
+    { id: "pt-BR-Neural2-A", label: "Neural2-A (Feminina - Natural)", fileTag: "Google_Neural2-A" },
+    { id: "pt-BR-Neural2-C", label: "Neural2-C (Feminina - Suave)", fileTag: "Google_Neural2-C" },
+    { id: "pt-BR-Wavenet-B", label: "WaveNet-B (Masculina - Cota 4M)", fileTag: "Google_Wavenet-B" },
+    { id: "pt-BR-Wavenet-A", label: "WaveNet-A (Feminina - Cota 4M)", fileTag: "Google_Wavenet-A" },
+  ],
+  elevenlabs: [
+    { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel (Feminina - Narrativa Calma)", fileTag: "ElevenLabs_Rachel" },
+    { id: "EXAVITQu4vr4xnSDxMaL", label: "Sarah (Feminina - Suave e Expressiva)", fileTag: "ElevenLabs_Sarah" },
+    { id: "pNInz6obpgDQGcFmaJgB", label: "Adam (Masculina - Profunda / Audiolivro)", fileTag: "ElevenLabs_Adam" },
+    { id: "onwK4e9ZLuTAKqWW03F9", label: "Daniel (Masculina - Firme e Clara)", fileTag: "ElevenLabs_Daniel" },
+    { id: "XB0fDUnXU5powFXDhCwa", label: "Charlotte (Feminina - Literária)", fileTag: "ElevenLabs_Charlotte" },
+  ],
+};
+
+function populateVoices() {
+  const provider = providerSelect.value;
+  const voices = VOICES_BY_PROVIDER[provider] || [];
+  voiceSelect.innerHTML = voices
+    .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`)
+    .join("");
+
+  // ElevenLabs aceita velocidade entre 0.7x e 1.2x; Google aceita até 1.5x
+  speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
+  if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) {
+    speedRange.value = speedRange.max;
+    speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+  }
+}
+
+providerSelect.addEventListener("change", () => {
+  populateVoices();
+  updateCostEstimate();
+});
+
+populateVoices();
 
 const USD_TO_BRL = 5.80;
 
@@ -77,7 +117,6 @@ function updateProgress(percent, message) {
   statusText.textContent = message;
 }
 
-// Extrai texto do PDF (permite limitar páginas para amostra rápida da IA)
 async function extractTextFromPDF(file, maxPages = null) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -100,7 +139,6 @@ async function extractTextFromPDF(file, maxPages = null) {
   return fullText;
 }
 
-// Converte o texto do textarea ("Original = Fonetica") em objeto
 function parsePronunciationDictionary() {
   const dict = {};
   const lines = pronunciationBox.value.split("\n");
@@ -117,12 +155,10 @@ function parsePronunciationDictionary() {
   return dict;
 }
 
-// Escapa caracteres especiais para uso seguro em Regex
 function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Limpeza profunda: corrige ligaduras, hífens, ruídos de PDF, consoantes duplas e dicionário
 function cleanText(rawText, customDict = {}) {
   let text = rawText
     .normalize("NFKC")
@@ -189,7 +225,6 @@ function updateCostEstimate() {
   estimateBox.classList.remove("hidden");
 }
 
-// Dispara a leitura e estimativa assim que o arquivo PDF é escolhido
 pdfFileInput.addEventListener("change", async () => {
   const file = pdfFileInput.files[0];
   cachedExtractedText = "";
@@ -244,7 +279,6 @@ function splitTextIntoChunks(text, maxChars = 4500) {
   return chunks;
 }
 
-// ETAPA 1: Analisa obra e busca pronúncias via Gemini + Google Search
 analyzeBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
@@ -306,9 +340,73 @@ analyzeBtn.addEventListener("click", async () => {
   }
 });
 
-async function synthesizeChunk(text, credential, voiceName, speakingRate) {
-  const isDirectGoogleKey = credential.startsWith("AIza");
+// Síntese unificada: suporta Google Cloud TTS e ElevenLabs (via Proxy ou API Key direta)
+async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
+  if (provider === "elevenlabs") {
+    const isDirectElevenLabsKey = credential.startsWith("sk_");
 
+    if (isDirectElevenLabsKey) {
+      const elResponse = await fetch(
+        `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "xi-api-key": credential,
+            "Accept": "audio/mpeg",
+          },
+          body: JSON.stringify({
+            text,
+            model_id: "eleven_multilingual_v2",
+            voice_settings: {
+              stability: 0.5,
+              similarity_boost: 0.75,
+              speed: parseFloat(speakingRate) || 1.0,
+            },
+          }),
+        }
+      );
+
+      if (!elResponse.ok) {
+        const errData = await elResponse.json().catch(() => ({}));
+        throw new Error(errData.detail?.message || `Erro ElevenLabs HTTP ${elResponse.status}`);
+      }
+
+      const arrayBuffer = await elResponse.arrayBuffer();
+      return new Uint8Array(arrayBuffer);
+    }
+
+    // Via Cloudflare Worker (usando ACCESS_CODE)
+    const response = await fetch(PROXY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": credential,
+      },
+      body: JSON.stringify({
+        action: "synthesize_elevenlabs",
+        text,
+        voiceId,
+        speed: parseFloat(speakingRate) || 1.0,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error?.message || `Erro HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    const binaryString = atob(data.audioContent);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  }
+
+  // Provedor Google Cloud TTS
+  const isDirectGoogleKey = credential.startsWith("AIza");
   const endpoint = isDirectGoogleKey
     ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(credential)}`
     : PROXY_URL;
@@ -322,7 +420,7 @@ async function synthesizeChunk(text, credential, voiceName, speakingRate) {
     input: { text },
     voice: {
       languageCode: "pt-BR",
-      name: voiceName,
+      name: voiceId,
     },
     audioConfig: {
       audioEncoding: "MP3",
@@ -367,13 +465,13 @@ function mergeAudioBuffers(buffers) {
   return new Blob([merged], { type: "audio/mp3" });
 }
 
-// ETAPA 2: Gera o audiolivro e nomeia o MP3 com o modelo de voz (e velocidade, se != 1.00x)
 convertBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
+  const provider = providerSelect.value;
 
   if (!credential) {
-    alert("Por favor, insira o Código de Acesso ou sua Google Cloud API Key.");
+    alert("Por favor, insira o Código de Acesso ou sua API Key.");
     return;
   }
   if (!file) {
@@ -396,7 +494,9 @@ convertBtn.addEventListener("click", async () => {
       throw new Error("Não foi possível extrair texto legível deste PDF.");
     }
 
-    const chunks = splitTextIntoChunks(cleaned, 4500);
+    // ElevenLabs usa blocos menores (2.500 chars) para maior estabilidade
+    const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
+    const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
     const audioBuffers = [];
 
     for (let i = 0; i < chunks.length; i++) {
@@ -409,6 +509,7 @@ convertBtn.addEventListener("click", async () => {
       const audioBytes = await synthesizeChunk(
         chunks[i],
         credential,
+        provider,
         voiceSelect.value,
         speedRange.value
       );
@@ -420,13 +521,14 @@ convertBtn.addEventListener("click", async () => {
     const audioUrl = URL.createObjectURL(finalBlob);
 
     const baseName = file.name.replace(/\.pdf$/i, "");
-    const voiceModel = voiceSelect.value.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const selectedOption = voiceSelect.options[voiceSelect.selectedIndex];
+    const voiceTag = selectedOption?.dataset?.filetag || voiceSelect.value.replace(/[^a-zA-Z0-9_-]/g, "_");
     const speedVal = parseFloat(speedRange.value).toFixed(2);
     const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
 
     audioPlayer.src = audioUrl;
     downloadBtn.href = audioUrl;
-    downloadBtn.download = `${baseName}_${voiceModel}${speedSuffix}.mp3`;
+    downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.mp3`;
 
     updateProgress(100, "Conversão concluída com sucesso!");
     resultBox.classList.remove("hidden");
