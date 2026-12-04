@@ -3,7 +3,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
 
-// Controle das abas (Converter PDF vs. Guia de APIs e Vozes)
 const tabConverter = document.getElementById("tabConverter");
 const tabGuide = document.getElementById("tabGuide");
 const converterView = document.getElementById("converterView");
@@ -11,17 +10,20 @@ const guideView = document.getElementById("guideView");
 
 function switchTab(target) {
   const isGuide = target === "guide";
-  tabConverter.classList.toggle("active", !isGuide);
-  tabConverter.setAttribute("aria-selected", String(!isGuide));
-  tabGuide.classList.toggle("active", isGuide);
-  tabGuide.setAttribute("aria-selected", String(isGuide));
-
-  converterView.classList.toggle("hidden", isGuide);
-  guideView.classList.toggle("hidden", !isGuide);
+  if (tabConverter) {
+    tabConverter.classList.toggle("active", !isGuide);
+    tabConverter.setAttribute("aria-selected", String(!isGuide));
+  }
+  if (tabGuide) {
+    tabGuide.classList.toggle("active", isGuide);
+    tabGuide.setAttribute("aria-selected", String(isGuide));
+  }
+  if (converterView) converterView.classList.toggle("hidden", isGuide);
+  if (guideView) guideView.classList.toggle("hidden", !isGuide);
 }
 
-tabConverter.addEventListener("click", () => switchTab("converter"));
-tabGuide.addEventListener("click", () => switchTab("guide"));
+if (tabConverter) tabConverter.addEventListener("click", () => switchTab("converter"));
+if (tabGuide) tabGuide.addEventListener("click", () => switchTab("guide"));
 
 const authCredentialInput = document.getElementById("authCredential");
 const providerSelect = document.getElementById("providerSelect");
@@ -31,6 +33,8 @@ const speedValue = document.getElementById("speedValue");
 const pdfFileInput = document.getElementById("pdfFile");
 
 const pageRangeRow = document.getElementById("pageRangeRow");
+const startUnitLabel = document.getElementById("startUnitLabel");
+const endUnitLabel = document.getElementById("endUnitLabel");
 const startPageInput = document.getElementById("startPageInput");
 const endPageInput = document.getElementById("endPageInput");
 
@@ -54,7 +58,8 @@ const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
-let cachedPages = [];
+let cachedSegments = [];
+let currentUnitNoun = { singular: "trecho", plural: "trechos" };
 
 const VOICES_BY_PROVIDER = {
   google: [
@@ -93,19 +98,20 @@ function populateVoices() {
 }
 
 populateVoices();
-document.addEventListener("DOMContentLoaded", populateVoices);
 
-providerSelect.addEventListener("change", () => {
-  populateVoices();
-  updateCostEstimate();
-});
+if (providerSelect) {
+  providerSelect.addEventListener("change", () => {
+    populateVoices();
+    updateCostEstimate();
+  });
+}
 
 const USD_TO_BRL = 5.80;
 
 const COST_TIERS = [
   {
     id: "gemini",
-    label: "Análise de Obra e Pronúncias (Gemini Flash)",
+    label: "Análise de Texto e Pronúncias (Gemini Flash)",
     fixedChars: 12000,
     usdPerMillion: 0.30,
     freeInfo: "Grátis na cota diária do AI Studio",
@@ -130,28 +136,40 @@ const COST_TIERS = [
   },
 ];
 
-authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
-authCredentialInput.addEventListener("input", () => {
-  localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
-});
+if (authCredentialInput) {
+  authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
+  authCredentialInput.addEventListener("input", () => {
+    localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
+  });
+}
 
-speedRange.addEventListener("input", () => {
-  speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
-  updateCostEstimate();
-});
+if (speedRange) {
+  speedRange.addEventListener("input", () => {
+    if (speedValue) {
+      speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+    }
+    updateCostEstimate();
+  });
+}
 
-startPageInput.addEventListener("input", updateCostEstimate);
-endPageInput.addEventListener("input", updateCostEstimate);
-genreSelect.addEventListener("change", updateCostEstimate);
-pronunciationBox.addEventListener("input", updateCostEstimate);
+if (startPageInput) startPageInput.addEventListener("input", updateCostEstimate);
+if (endPageInput) endPageInput.addEventListener("input", updateCostEstimate);
+if (genreSelect) genreSelect.addEventListener("change", updateCostEstimate);
+if (pronunciationBox) pronunciationBox.addEventListener("input", updateCostEstimate);
 
 function updateProgress(percent, message) {
+  if (!statusBox || !progressFill || !statusText) return;
   statusBox.classList.remove("hidden");
   progressFill.style.width = `${percent}%`;
   statusText.textContent = message;
 }
 
-async function extractPagesFromPDF(file) {
+function getFileExtension(fileName = "") {
+  const idx = fileName.lastIndexOf(".");
+  return idx >= 0 ? fileName.slice(idx + 1).toLowerCase() : "";
+}
+
+async function extractFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   const pages = [];
@@ -182,8 +200,164 @@ async function extractPagesFromPDF(file) {
   return pages;
 }
 
+function resolveZipPath(baseDir, href) {
+  const cleanHref = decodeURIComponent((href || "").split("#")[0]);
+  if (!cleanHref) return "";
+  const baseParts = baseDir ? baseDir.split("/").filter(Boolean) : [];
+  for (const part of cleanHref.split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") baseParts.pop();
+    else baseParts.push(part);
+  }
+  return baseParts.join("/");
+}
+
+function htmlToReadableText(htmlString) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(htmlString, "text/html");
+  doc.querySelectorAll("script, style").forEach((el) => el.remove());
+
+  const blocks = [];
+  const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_ELEMENT);
+  let node = walker.currentNode;
+
+  while (node) {
+    if (/^(P|H[1-6]|LI|BLOCKQUOTE|DIV|SECTION|ARTICLE|PRE|TR)$/i.test(node.tagName)) {
+      const txt = (node.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt && !node.querySelector("p, div, section, article")) {
+        blocks.push(txt);
+      }
+    }
+    node = walker.nextNode();
+  }
+
+  if (blocks.length > 0) return blocks.join("\n\n");
+  return (doc.body?.textContent || "").replace(/[ \t]+/g, " ").trim();
+}
+
+async function extractFromEPUB(file) {
+  if (typeof JSZip === "undefined") {
+    throw new Error("Biblioteca de leitura EPUB (JSZip) não carregou.");
+  }
+
+  updateProgress(8, "Abrindo estrutura do arquivo EPUB...");
+  const arrayBuffer = await file.arrayBuffer();
+  const zip = await JSZip.loadAsync(arrayBuffer);
+
+  const containerXml = await zip.file("META-INF/container.xml")?.async("string");
+  if (!containerXml) {
+    throw new Error("Arquivo EPUB inválido ou sem container.xml.");
+  }
+
+  const xmlParser = new DOMParser();
+  const containerDoc = xmlParser.parseFromString(containerXml, "application/xml");
+  const rootfileEl = containerDoc.querySelector("rootfile");
+  const opfPath = rootfileEl?.getAttribute("full-path") || "";
+  const opfDir = opfPath.includes("/") ? opfPath.slice(0, opfPath.lastIndexOf("/")) : "";
+
+  const opfXml = await zip.file(opfPath)?.async("string");
+  if (!opfXml) {
+    throw new Error("Não foi possível ler o índice de capítulos (content.opf) do EPUB.");
+  }
+
+  const opfDoc = xmlParser.parseFromString(opfXml, "application/xml");
+  const manifestItems = {};
+  opfDoc.querySelectorAll("manifest > item").forEach((item) => {
+    const id = item.getAttribute("id");
+    const href = item.getAttribute("href");
+    if (id && href) manifestItems[id] = resolveZipPath(opfDir, href);
+  });
+
+  const spineRefs = Array.from(opfDoc.querySelectorAll("spine > itemref"))
+    .map((ref) => manifestItems[ref.getAttribute("idref")])
+    .filter(Boolean);
+
+  const chapters = [];
+  for (let i = 0; i < spineRefs.length; i++) {
+    updateProgress(
+      10 + Math.round(((i + 1) / Math.max(1, spineRefs.length)) * 12),
+      `Lendo capítulo ${i + 1} de ${spineRefs.length} do EPUB...`
+    );
+    const chapterHtml = await zip.file(spineRefs[i])?.async("string");
+    if (!chapterHtml) continue;
+    const text = htmlToReadableText(chapterHtml);
+    if (text.length >= 25) {
+      chapters.push(text);
+    }
+  }
+
+  return chapters.length > 0 ? chapters : [htmlToReadableText(opfXml)];
+}
+
+async function extractFromDOCX(file) {
+  if (typeof mammoth === "undefined") {
+    throw new Error("Biblioteca de leitura DOCX (Mammoth) não carregou.");
+  }
+  updateProgress(12, "Extraindo texto do documento DOCX...");
+  const arrayBuffer = await file.arrayBuffer();
+  const result = await mammoth.extractRawText({ arrayBuffer });
+  const text = (result.value || "").trim();
+  return text ? [text] : [];
+}
+
+async function extractFromPlainText(file) {
+  updateProgress(12, "Lendo arquivo de texto...");
+  const raw = await file.text();
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  const parts = trimmed
+    .split(/\n{3,}(?=(?:cap[ií]tulo|chapter|parte|part)\b)/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  return parts.length > 1 ? parts : [trimmed];
+}
+
+async function extractSegmentsFromFile(file) {
+  const ext = getFileExtension(file.name);
+
+  if (ext === "pdf" || file.type === "application/pdf") {
+    currentUnitNoun = { singular: "página", plural: "páginas" };
+    return extractFromPDF(file);
+  }
+  if (ext === "epub" || file.type === "application/epub+zip") {
+    currentUnitNoun = { singular: "capítulo", plural: "capítulos" };
+    return extractFromEPUB(file);
+  }
+  if (
+    ext === "docx" ||
+    file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+  ) {
+    currentUnitNoun = { singular: "documento", plural: "documentos" };
+    return extractFromDOCX(file);
+  }
+  if (ext === "txt" || ext === "md" || file.type.startsWith("text/")) {
+    currentUnitNoun = { singular: "arquivo de texto", plural: "arquivos de texto" };
+    return extractFromPlainText(file);
+  }
+
+  throw new Error(`Formato ".${ext || "desconhecido"}" não suportado. Use PDF, EPUB, DOCX ou TXT.`);
+}
+
+function updateRangeLabelsForFormat() {
+  if (!startUnitLabel || !endUnitLabel) return;
+  if (currentUnitNoun.singular === "página") {
+    startUnitLabel.textContent = "Página inicial (pula sumário/créditos)";
+    endUnitLabel.textContent = "Página final";
+  } else if (currentUnitNoun.singular === "capítulo") {
+    startUnitLabel.textContent = "Capítulo inicial (pula capa/sumário)";
+    endUnitLabel.textContent = "Capítulo final";
+  } else {
+    startUnitLabel.textContent = "Trecho inicial";
+    endUnitLabel.textContent = "Trecho final";
+  }
+}
+
 function stripRunningHeadersAndFooters(pagesSlice) {
-  if (pagesSlice.length < 4) return pagesSlice.join("\n\n");
+  if (currentUnitNoun.singular !== "página" || pagesSlice.length < 4) {
+    return pagesSlice.join("\n\n");
+  }
 
   const firstLineCounts = {};
   const lastLineCounts = {};
@@ -228,15 +402,16 @@ function stripRunningHeadersAndFooters(pagesSlice) {
 }
 
 function getSelectedPagesSlice() {
-  if (!cachedPages.length) return [];
-  const total = cachedPages.length;
-  const start = Math.max(1, Math.min(total, parseInt(startPageInput.value, 10) || 1));
-  const end = Math.max(start, Math.min(total, parseInt(endPageInput.value, 10) || total));
-  return cachedPages.slice(start - 1, end);
+  if (!cachedSegments.length) return [];
+  const total = cachedSegments.length;
+  const start = Math.max(1, Math.min(total, parseInt(startPageInput?.value, 10) || 1));
+  const end = Math.max(start, Math.min(total, parseInt(endPageInput?.value, 10) || total));
+  return cachedSegments.slice(start - 1, end);
 }
 
 function parsePronunciationDictionary() {
   const dict = {};
+  if (!pronunciationBox) return dict;
   const lines = pronunciationBox.value.split("\n");
   for (const line of lines) {
     const parts = line.split("=");
@@ -264,8 +439,8 @@ function cleanText(rawText, customDict = {}, genre = "prosa") {
     .replace(/\uFB03/g, "ffi")
     .replace(/\uFB04/g, "ffl")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, "")
-    .replace(/[“”«»]/g, '"')
-    .replace(/[‘’]/g, "'")
+    .replace(/["«»]/g, '"')
+    .replace(/[']/g, "'")
     .replace(/[—–]/g, " - ")
     .replace(/…/g, "...")
     .replace(/[*•▪◦■□◆◇★☆]+/g, " ")
@@ -309,25 +484,28 @@ function formatCurrencyBRL(usdValue) {
 }
 
 function updateCostEstimate() {
-  if (!cachedPages.length) return;
+  if (!cachedSegments.length || !estimateBox || !estimateSummary || !estimateList) return;
 
   const selectedSlice = getSelectedPagesSlice();
   const mergedWithoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
   const cleaned = cleanText(
     mergedWithoutHeaders,
     parsePronunciationDictionary(),
-    genreSelect.value
+    genreSelect ? genreSelect.value : "prosa"
   );
 
   const charCount = cleaned.length;
-  const speed = parseFloat(speedRange.value) || 1.0;
+  const speed = parseFloat(speedRange?.value) || 1.0;
 
   const totalMinutes = Math.max(1, Math.round(charCount / 900 / speed));
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
   const durationLabel = hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
 
-  estimateSummary.textContent = `${selectedSlice.length} pág. selecionadas (${charCount.toLocaleString("pt-BR")} caracteres) • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
+  const unitLabel =
+    selectedSlice.length === 1 ? currentUnitNoun.singular : currentUnitNoun.plural;
+
+  estimateSummary.textContent = `${selectedSlice.length} ${unitLabel} (${charCount.toLocaleString("pt-BR")} caracteres) • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
 
   estimateList.innerHTML = COST_TIERS.map((tier) => {
     const charsToBill = tier.fixedChars || charCount;
@@ -343,39 +521,53 @@ function updateCostEstimate() {
   estimateBox.classList.remove("hidden");
 }
 
-pdfFileInput.addEventListener("change", async () => {
-  const file = pdfFileInput.files[0];
-  cachedPages = [];
+if (pdfFileInput) {
+  pdfFileInput.addEventListener("change", async () => {
+    const file = pdfFileInput.files[0];
+    cachedSegments = [];
 
-  if (!file) {
-    pageRangeRow.classList.add("hidden");
-    estimateBox.classList.add("hidden");
-    return;
-  }
+    if (!file) {
+      if (pageRangeRow) pageRangeRow.classList.add("hidden");
+      if (estimateBox) estimateBox.classList.add("hidden");
+      return;
+    }
 
-  aiPanel.classList.add("hidden");
-  resultBox.classList.add("hidden");
+    if (aiPanel) aiPanel.classList.add("hidden");
+    if (resultBox) resultBox.classList.add("hidden");
 
-  try {
-    updateProgress(10, "Mapeando páginas e calculando estimativa...");
-    cachedPages = await extractPagesFromPDF(file);
+    try {
+      updateProgress(10, "Lendo arquivo e calculando estimativa...");
+      cachedSegments = await extractSegmentsFromFile(file);
 
-    startPageInput.value = 1;
-    startPageInput.max = cachedPages.length;
-    endPageInput.value = cachedPages.length;
-    endPageInput.max = cachedPages.length;
-    pageRangeRow.classList.remove("hidden");
+      if (!cachedSegments.length) {
+        throw new Error("Não foi possível extrair texto legível deste arquivo.");
+      }
 
-    statusBox.classList.add("hidden");
-    updateCostEstimate();
-  } catch (error) {
-    console.error(error);
-    updateProgress(0, `Erro ao ler PDF: ${error.message}`);
-  }
-});
+      updateRangeLabelsForFormat();
+
+      if (startPageInput) {
+        startPageInput.value = 1;
+        startPageInput.max = cachedSegments.length;
+      }
+      if (endPageInput) {
+        endPageInput.value = cachedSegments.length;
+        endPageInput.max = cachedSegments.length;
+      }
+      if (pageRangeRow) {
+        pageRangeRow.classList.toggle("hidden", cachedSegments.length <= 1);
+      }
+
+      if (statusBox) statusBox.classList.add("hidden");
+      updateCostEstimate();
+    } catch (error) {
+      console.error(error);
+      updateProgress(0, `Erro ao ler arquivo: ${error.message}`);
+    }
+  });
+}
 
 function splitTextIntoChunks(text, maxChars = 4500) {
-  const sentences = text.match(/[^.!?]+[.!?]+[\])'"`’”]*|.+/g) || [text];
+  const sentences = text.match(/[^.!?]+[.!?]+[\])'"`]*|.+/g) || [text];
   const chunks = [];
   let currentChunk = "";
 
@@ -405,88 +597,96 @@ function splitTextIntoChunks(text, maxChars = 4500) {
   return chunks;
 }
 
-analyzeBtn.addEventListener("click", async () => {
-  const credential = authCredentialInput.value.trim();
-  const file = pdfFileInput.files[0];
+if (analyzeBtn) {
+  analyzeBtn.addEventListener("click", async () => {
+    const credential = authCredentialInput?.value.trim() || "";
+    const file = pdfFileInput?.files[0];
 
-  if (!credential) {
-    alert("Por favor, insira a senha de acesso primeiro.");
-    return;
-  }
-  if (!file) {
-    alert("Por favor, selecione um arquivo PDF.");
-    return;
-  }
-
-  analyzeBtn.disabled = true;
-  analyzeBtnLabel.textContent = "Analisando obra com Gemini...";
-
-  try {
-    updateProgress(15, "Preparando amostra numerada das primeiras páginas...");
-    if (!cachedPages.length) {
-      cachedPages = await extractPagesFromPDF(file);
+    if (!credential) {
+      alert("Por favor, insira a senha de acesso primeiro.");
+      return;
+    }
+    if (!file) {
+      alert("Por favor, selecione um arquivo de texto ou documento primeiro.");
+      return;
     }
 
-    const previewPages = cachedPages
-      .slice(0, 15)
-      .map((content, idx) => `[PÁGINA ${idx + 1}]\n${content}`)
-      .join("\n\n");
+    analyzeBtn.disabled = true;
+    if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisando com IA...";
 
-    const sampleClean = previewPages.normalize("NFKC").trim();
+    try {
+      updateProgress(15, `Preparando amostra dos primeiros ${currentUnitNoun.plural}...`);
+      if (!cachedSegments.length) {
+        cachedSegments = await extractSegmentsFromFile(file);
+      }
 
-    updateProgress(55, "Identificando obra, página inicial e pronúncias no Google...");
-    const response = await fetch(PROXY_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Access-Code": credential,
-      },
-      body: JSON.stringify({
-        action: "analyze",
-        fileName: file.name,
-        sampleText: sampleClean.slice(0, 12000),
-      }),
-    });
+      const prefix = currentUnitNoun.singular.toUpperCase();
+      const previewSegments = cachedSegments
+        .slice(0, 15)
+        .map((content, idx) => `[${prefix} ${idx + 1}]\n${content}`)
+        .join("\n\n");
 
-    if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      throw new Error(errData.error?.message || `Erro HTTP ${response.status}`);
+      const sampleClean = previewSegments.normalize("NFKC").trim();
+
+      updateProgress(55, "Identificando obra, ponto inicial e pronúncias...");
+      const response = await fetch(PROXY_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Access-Code": credential,
+        },
+        body: JSON.stringify({
+          action: "analyze",
+          fileName: file.name,
+          sampleText: sampleClean.slice(0, 12000),
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.error?.message || `Erro HTTP ${response.status}`);
+      }
+
+      const analysis = await response.json();
+
+      if (
+        startPageInput &&
+        analysis.paginaInicio &&
+        Number.isInteger(analysis.paginaInicio) &&
+        analysis.paginaInicio >= 1 &&
+        analysis.paginaInicio <= cachedSegments.length
+      ) {
+        startPageInput.value = analysis.paginaInicio;
+      }
+
+      if (genreSelect && ["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
+        genreSelect.value = analysis.genero;
+      }
+
+      if (detectedBookInfo) {
+        detectedBookInfo.textContent = `Obra/Texto: ${analysis.obra || file.name} • Início sugerido: ${currentUnitNoun.singular} ${startPageInput?.value || 1}`;
+      }
+
+      const entries = Object.entries(analysis.pronuncias || {});
+      if (pronunciationBox) {
+        pronunciationBox.value = entries
+          .map(([orig, fon]) => `${orig} = ${fon}`)
+          .join("\n");
+      }
+
+      if (aiPanel) aiPanel.classList.remove("hidden");
+      updateCostEstimate();
+      updateProgress(100, `Análise concluída! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${entries.length} termos mapeados.`);
+    } catch (error) {
+      console.error(error);
+      updateProgress(0, `Erro na análise: ${error.message}`);
+      alert(`Não foi possível analisar com IA: ${error.message}`);
+    } finally {
+      analyzeBtn.disabled = false;
+      if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisar texto, trechos e pronúncias";
     }
-
-    const analysis = await response.json();
-
-    if (
-      analysis.paginaInicio &&
-      Number.isInteger(analysis.paginaInicio) &&
-      analysis.paginaInicio >= 1 &&
-      analysis.paginaInicio <= cachedPages.length
-    ) {
-      startPageInput.value = analysis.paginaInicio;
-    }
-
-    if (["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
-      genreSelect.value = analysis.genero;
-    }
-
-    detectedBookInfo.textContent = `Obra: ${analysis.obra || file.name} • Início sugerido: pág. ${startPageInput.value}`;
-
-    const entries = Object.entries(analysis.pronuncias || {});
-    pronunciationBox.value = entries
-      .map(([orig, fon]) => `${orig} = ${fon}`)
-      .join("\n");
-
-    aiPanel.classList.remove("hidden");
-    updateCostEstimate();
-    updateProgress(100, `Análise concluída! Início na pág. ${startPageInput.value} e ${entries.length} termos mapeados.`);
-  } catch (error) {
-    console.error(error);
-    updateProgress(0, `Erro na análise: ${error.message}`);
-    alert(`Não foi possível analisar com IA: ${error.message}`);
-  } finally {
-    analyzeBtn.disabled = false;
-    analyzeBtnLabel.textContent = "Analisar obra, páginas e pronúncias";
-  }
-});
+  });
+}
 
 async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
   if (provider === "elevenlabs") {
@@ -610,82 +810,86 @@ function mergeAudioBuffers(buffers) {
   return new Blob([merged], { type: "audio/mp3" });
 }
 
-convertBtn.addEventListener("click", async () => {
-  const credential = authCredentialInput.value.trim();
-  const file = pdfFileInput.files[0];
-  const provider = providerSelect.value;
+if (convertBtn) {
+  convertBtn.addEventListener("click", async () => {
+    const credential = authCredentialInput?.value.trim() || "";
+    const file = pdfFileInput?.files[0];
+    const provider = providerSelect?.value || "google";
 
-  if (!credential) {
-    alert("Por favor, insira a senha de acesso.");
-    return;
-  }
-  if (!file) {
-    alert("Por favor, selecione um arquivo PDF.");
-    return;
-  }
-
-  convertBtn.disabled = true;
-  resultBox.classList.add("hidden");
-
-  try {
-    updateProgress(5, "Extraindo intervalo de páginas selecionado...");
-    if (!cachedPages.length) {
-      cachedPages = await extractPagesFromPDF(file);
+    if (!credential) {
+      alert("Por favor, insira a senha de acesso.");
+      return;
+    }
+    if (!file) {
+      alert("Por favor, selecione um arquivo de texto ou documento.");
+      return;
     }
 
-    const selectedSlice = getSelectedPagesSlice();
-    const withoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
+    convertBtn.disabled = true;
+    if (resultBox) resultBox.classList.add("hidden");
 
-    updateProgress(22, "Limpando caracteres, ajustando prosódia e aplicando pronúncias...");
-    const customDict = parsePronunciationDictionary();
-    const cleaned = cleanText(withoutHeaders, customDict, genreSelect.value);
+    try {
+      updateProgress(5, "Extraindo intervalo selecionado...");
+      if (!cachedSegments.length) {
+        cachedSegments = await extractSegmentsFromFile(file);
+      }
 
-    if (!cleaned) {
-      throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
+      const selectedSlice = getSelectedPagesSlice();
+      const withoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
+
+      updateProgress(22, "Limpando caracteres, ajustando prosódia e aplicando pronúncias...");
+      const customDict = parsePronunciationDictionary();
+      const cleaned = cleanText(withoutHeaders, customDict, genreSelect ? genreSelect.value : "prosa");
+
+      if (!cleaned) {
+        throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
+      }
+
+      const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
+      const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
+      const audioBuffers = [];
+
+      for (let i = 0; i < chunks.length; i++) {
+        const progressPercent = 25 + Math.round(((i + 1) / chunks.length) * 70);
+        updateProgress(
+          progressPercent,
+          `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres)...`
+        );
+
+        const audioBytes = await synthesizeChunk(
+          chunks[i],
+          credential,
+          provider,
+          voiceSelect?.value || "pt-BR-Neural2-B",
+          speedRange?.value || "1.0"
+        );
+        audioBuffers.push(audioBytes);
+      }
+
+      updateProgress(98, "Unindo faixas de áudio MP3...");
+      const finalBlob = mergeAudioBuffers(audioBuffers);
+      const audioUrl = URL.createObjectURL(finalBlob);
+
+      const baseName = file.name.replace(/\.(pdf|epub|docx|txt|md)$/i, "");
+      const selectedOption = voiceSelect?.options?.[voiceSelect.selectedIndex];
+      const voiceTag = selectedOption?.dataset?.filetag || (voiceSelect?.value || "Voz").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const speedVal = (parseFloat(speedRange?.value) || 1.0).toFixed(2);
+      const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
+
+      if (audioPlayer) audioPlayer.src = audioUrl;
+      if (downloadBtn) {
+        downloadBtn.href = audioUrl;
+        downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.mp3`;
+      }
+
+      updateProgress(100, "Conversão concluída com sucesso!");
+      if (resultBox) resultBox.classList.remove("hidden");
+    } catch (error) {
+      console.error(error);
+      updateProgress(0, `Erro: ${error.message}`);
+      alert(`Falha na conversão: ${error.message}`);
+    } finally {
+      convertBtn.disabled = false;
     }
-
-    const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
-    const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
-    const audioBuffers = [];
-
-    for (let i = 0; i < chunks.length; i++) {
-      const progressPercent = 25 + Math.round(((i + 1) / chunks.length) * 70);
-      updateProgress(
-        progressPercent,
-        `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres)...`
-      );
-
-      const audioBytes = await synthesizeChunk(
-        chunks[i],
-        credential,
-        provider,
-        voiceSelect.value,
-        speedRange.value
-      );
-      audioBuffers.push(audioBytes);
-    }
-
-    updateProgress(98, "Unindo faixas de áudio MP3...");
-    const finalBlob = mergeAudioBuffers(audioBuffers);
-    const audioUrl = URL.createObjectURL(finalBlob);
-
-    const baseName = file.name.replace(/\.pdf$/i, "");
-    const selectedOption = voiceSelect.options[voiceSelect.selectedIndex];
-    const voiceTag = selectedOption?.dataset?.filetag || voiceSelect.value.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const speedVal = parseFloat(speedRange.value).toFixed(2);
-    const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
-
-    audioPlayer.src = audioUrl;
-    downloadBtn.href = audioUrl;
-    downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.mp3`;
-
-    updateProgress(100, "Conversão concluída com sucesso!");
-    resultBox.classList.remove("hidden");
-  } catch (error) {
-    console.error(error);
-    updateProgress(0, `Erro: ${error.message}`);
-    alert(`Falha na conversão: ${error.message}`);
-  } finally {
-    convertBtn.disabled = false;
-  }
-});
+  });
+}
