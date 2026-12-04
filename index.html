@@ -51,7 +51,7 @@
           <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/>
           <path d="M12 11v6M12 7.5v.01"/>
         </svg>
-        <p><strong>Como funciona:</strong> configure o acesso, escolha seu arquivo de texto ou documento e personalize a narração. Você poderá ouvir e baixar o áudio ao final.</p>
+        <p><strong>Como funciona:</strong> configure o acesso, escolha seu arquivo de texto ou documento e personalize a narração. Você poderá ouvir e baixar o MP3 ao final.</p>
       </div>
 
       <details class="step-section" open>
@@ -77,7 +77,6 @@
               <select id="providerSelect">
                 <option value="google">Google Cloud TTS</option>
                 <option value="elevenlabs">ElevenLabs</option>
-                <option value="kokoro">Kokoro Local (Navegador — Grátis)</option>
               </select>
             </div>
 
@@ -211,7 +210,7 @@
           <div>
             <p class="result-kicker">Conversão concluída</p>
             <h2>Seu audiolivro está pronto</h2>
-            <p>Ouça uma prévia ou salve o arquivo de áudio no seu dispositivo.</p>
+            <p>Ouça uma prévia ou salve o MP3 no seu dispositivo.</p>
           </div>
         </div>
         <audio id="audioPlayer" controls></audio>
@@ -221,7 +220,7 @@
           </svg>
           <span>
             <strong>Baixar audiolivro</strong>
-            <small>Arquivo de áudio</small>
+            <small>Arquivo MP3</small>
           </span>
           <svg class="download-arrow" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 18l6-6-6-6"/>
@@ -268,20 +267,8 @@
       </div>
 
       <div class="guide-section">
-        <h3>2. Motores de Voz (APIs e Local)</h3>
+        <h3>2. Motores de Voz (APIs)</h3>
         <div class="guide-grid">
-          <article class="guide-card">
-            <div class="guide-card-top">
-              <strong>Kokoro TTS — Local no Navegador</strong>
-              <span class="guide-badge">100% Gratuito</span>
-            </div>
-            <p>Roda diretamente no seu navegador (WebGPU/WASM), sem chave de API e sem custo por caractere. Na primeira vez baixa o modelo (~86 MB) para o cache local.</p>
-            <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> livros gigantes e testes ilimitados.</li>
-              <li><strong>Custo:</strong> R$ 0,00 (processado no próprio aparelho).</li>
-            </ul>
-          </article>
-
           <article class="guide-card">
             <div class="guide-card-top">
               <strong>Google Cloud TTS — Neural2</strong>
@@ -311,130 +298,4 @@
               <strong>ElevenLabs (Multilingual v2)</strong>
               <span class="guide-badge">Ultra Expressiva</span>
             </div>
-            <p>Síntese com respiração, pausas dramáticas e pronúncia nativa de nomes estrangeiros (italiano, inglês, francês) misturados ao texto em português. Velocidade de <strong>0.70x a 1.20x</strong>.</p>
-            <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> contos, crônicas, trechos literários e diálogos.</li>
-              <li><strong>Franquia gratuita:</strong> 10 mil caracteres/mês (~10 min de áudio).</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-
-      <div class="guide-section">
-        <h3>3. Catálogo de Vozes</h3>
-
-        <p class="guide-subhead">Kokoro Local (Navegador — Grátis)</p>
-        <div class="voice-list">
-          <div class="voice-item">
-            <div>
-              <strong>Dora (`pf_dora`)</strong>
-              <span>Feminina • Processamento local no navegador</span>
-            </div>
-            <span class="voice-use">Leituras longas e testes ilimitados</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Alex (`pm_alex`)</strong>
-              <span>Masculina • Processamento local no navegador</span>
-            </div>
-            <span class="voice-use">Não-ficção e capítulos extensos</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Santa (`pm_santa`)</strong>
-              <span>Masculina grave • Processamento local no navegador</span>
-            </div>
-            <span class="voice-use">Narrativas e leituras pausadas</span>
-          </div>
-        </div>
-
-        <p class="guide-subhead">Google Cloud TTS (Português do Brasil)</p>
-        <div class="voice-list">
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-B</strong>
-              <span>Masculina • Timbre claro, neutro e natural</span>
-            </div>
-            <span class="voice-use">Não-ficção e textos gerais</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-A</strong>
-              <span>Feminina • Timbre expressivo e articulado</span>
-            </div>
-            <span class="voice-use">Romances e artigos</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Neural2-C</strong>
-              <span>Feminina • Tom mais suave e acolhedor</span>
-            </div>
-            <span class="voice-use">Leitura noturna / crônicas</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>WaveNet-B / WaveNet-A</strong>
-              <span>Masculina e Feminina • Dicção firme e econômica</span>
-            </div>
-            <span class="voice-use">Textos longos e apostilas</span>
-          </div>
-        </div>
-
-        <p class="guide-subhead">ElevenLabs (Multilíngue v2)</p>
-        <div class="voice-list">
-          <div class="voice-item">
-            <div>
-              <strong>Rachel</strong>
-              <span>Feminina • Narrativa calma, equilibrada e intimista</span>
-            </div>
-            <span class="voice-use">Ficção literária e memórias</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Sarah</strong>
-              <span>Feminina • Suave, fluida e expressiva</span>
-            </div>
-            <span class="voice-use">Contos e diálogos</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Adam</strong>
-              <span>Masculina • Grave, profunda e envolvente</span>
-            </div>
-            <span class="voice-use">Audiolivros clássicos e ensaios</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Daniel</strong>
-              <span>Masculina • Firme, jornalística e bem pausada</span>
-            </div>
-            <span class="voice-use">Biografias e não-ficção</span>
-          </div>
-          <div class="voice-item">
-            <div>
-              <strong>Charlotte</strong>
-              <span>Feminina • Tom literário e elegante</span>
-            </div>
-            <span class="voice-use">Poesia e prosa poética</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="guide-section">
-        <h3>4. Curadoria Automática com IA (Gemini)</h3>
-        <div class="guide-tips">
-          <p><strong>Corte de trechos pré-textuais:</strong> a IA analisa o início do texto ou documento para identificar onde terminam capa, ficha, sumário ou créditos, sugerindo o ponto inicial da leitura.</p>
-          <p><strong>Limpeza de repetições:</strong> títulos de capítulos ou nomes de autores que se repetem no topo ou rodapé de páginas são removidos para não interromper frases no meio.</p>
-          <p><strong>Prosódia por gênero:</strong> em <em>Poesia</em>, as quebras de verso ganham pausas curtas; em <em>Prosa</em>, linhas quebradas são unidas em parágrafos contínuos.</p>
-        </div>
-      </div>
-    </section>
-
-    <footer>
-      Seus arquivos de texto e documentos permanecem no navegador. Apenas o texto necessário é enviado ao provedor de voz escolhido.
-    </footer>
-  </main>
-
-  <script src="app.js"></script>
-</body>
-</html>
+            <p>Síntese com respir
