@@ -3,6 +3,26 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
 
+// Controle das abas (Converter PDF vs. Guia de APIs e Vozes)
+const tabConverter = document.getElementById("tabConverter");
+const tabGuide = document.getElementById("tabGuide");
+const converterView = document.getElementById("converterView");
+const guideView = document.getElementById("guideView");
+
+function switchTab(target) {
+  const isGuide = target === "guide";
+  tabConverter.classList.toggle("active", !isGuide);
+  tabConverter.setAttribute("aria-selected", String(!isGuide));
+  tabGuide.classList.toggle("active", isGuide);
+  tabGuide.setAttribute("aria-selected", String(isGuide));
+
+  converterView.classList.toggle("hidden", isGuide);
+  guideView.classList.toggle("hidden", !isGuide);
+}
+
+tabConverter.addEventListener("click", () => switchTab("converter"));
+tabGuide.addEventListener("click", () => switchTab("guide"));
+
 const authCredentialInput = document.getElementById("authCredential");
 const providerSelect = document.getElementById("providerSelect");
 const voiceSelect = document.getElementById("voiceSelect");
