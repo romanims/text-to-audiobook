@@ -60,6 +60,7 @@ const downloadBtn = document.getElementById("downloadBtn");
 
 let cachedSegments = [];
 let currentUnitNoun = { singular: "trecho", plural: "trechos" };
+let allowedProviders = ["google", "elevenlabs"];
 
 const analysisCache = new Map();
 let isAnalyzing = false;
@@ -136,7 +137,58 @@ function populateVoices() {
   }
 }
 
+function applyProviderPermissions(providers) {
+  allowedProviders = Array.isArray(providers) && providers.length ? providers : ["google"];
+  if (!providerSelect) return;
+
+  Array.from(providerSelect.options).forEach((opt) => {
+    const isAllowed = allowedProviders.includes(opt.value);
+    opt.disabled = !isAllowed;
+    opt.hidden = !isAllowed;
+  });
+
+  if (!allowedProviders.includes(providerSelect.value)) {
+    providerSelect.value = allowedProviders[0];
+    populateVoices();
+    updateCostEstimate();
+  }
+}
+
+async function syncAccessPermissions() {
+  const credential = authCredentialInput?.value.trim() || "";
+  if (!credential) {
+    applyProviderPermissions(["google", "elevenlabs"]);
+    return;
+  }
+
+  if (credential.startsWith("sk_")) {
+    applyProviderPermissions(["google", "elevenlabs"]);
+    return;
+  }
+
+  try {
+    const res = await fetch(PROXY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": credential,
+      },
+      body: JSON.stringify({ action: "check_access" }),
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data.allowedProviders)) {
+      applyProviderPermissions(data.allowedProviders);
+    }
+  } catch (_) {
+    // Falha de rede momentânea não bloqueia a interface
+  }
+}
+
 populateVoices();
+document.addEventListener("DOMContentLoaded", () => {
+  populateVoices();
+});
 
 if (providerSelect) {
   providerSelect.addEventListener("change", () => {
@@ -177,9 +229,15 @@ const COST_TIERS = [
 
 if (authCredentialInput) {
   authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
+  let accessTimer = null;
   authCredentialInput.addEventListener("input", () => {
     localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
+    clearTimeout(accessTimer);
+    accessTimer = setTimeout(syncAccessPermissions, 250);
   });
+  if (authCredentialInput.value.trim()) {
+    syncAccessPermissions();
+  }
 }
 
 if (speedRange) {
@@ -860,6 +918,10 @@ if (convertBtn) {
     }
     if (!file) {
       alert("Por favor, selecione um arquivo de texto ou documento.");
+      return;
+    }
+    if (!allowedProviders.includes(provider)) {
+      alert("Sua senha de acesso não permite usar este provedor de voz.");
       return;
     }
 
