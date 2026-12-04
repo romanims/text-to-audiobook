@@ -52,7 +52,7 @@ textarea {
   display: flex;
   align-items: flex-start;
   gap: 1rem;
-  margin-bottom: 1.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .brand-mark {
@@ -99,6 +99,52 @@ h1 {
   color: var(--muted);
   font-size: 1.05rem;
   line-height: 1.6;
+}
+
+/* Abas de navegação */
+.view-tabs {
+  display: inline-flex;
+  gap: 0.35rem;
+  margin-bottom: 1rem;
+  padding: 0.3rem;
+  background: rgba(251, 250, 247, 0.75);
+  border: 1px solid rgba(199, 203, 197, 0.85);
+  border-radius: 0.9rem;
+}
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 0.95rem;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 0.65rem;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.tab-btn svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.tab-btn:hover {
+  color: var(--text);
+}
+
+.tab-btn.active {
+  color: var(--primary);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(32, 39, 37, 0.08);
 }
 
 .workspace {
@@ -663,6 +709,161 @@ audio {
   height: 1rem;
 }
 
+/* Estilos da Aba Guia de APIs e Vozes */
+.guide-header {
+  padding: 1.5rem 1.5rem 1.25rem;
+  background: var(--surface-accent);
+  border-bottom: 1px solid var(--border);
+}
+
+.guide-header h2 {
+  margin: 0 0 0.4rem;
+  font-size: 1.35rem;
+  letter-spacing: -0.025em;
+}
+
+.guide-header p:last-child {
+  margin: 0;
+  color: #465550;
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.guide-section {
+  padding: 1.4rem 1.5rem;
+  border-top: 1px solid var(--border);
+}
+
+.guide-section:first-of-type {
+  border-top: 0;
+}
+
+.guide-section h3 {
+  margin: 0 0 1rem;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.guide-grid {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.guide-card {
+  padding: 1rem 1.1rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+}
+
+.guide-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.45rem;
+}
+
+.guide-card-top strong {
+  font-size: 0.93rem;
+}
+
+.guide-badge {
+  padding: 0.22rem 0.6rem;
+  color: var(--primary);
+  background: var(--primary-soft);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.guide-card p {
+  margin: 0 0 0.7rem;
+  color: #44504c;
+  font-size: 0.83rem;
+  line-height: 1.55;
+}
+
+.guide-meta {
+  margin: 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.guide-subhead {
+  margin: 1.1rem 0 0.55rem;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.guide-subhead:first-of-type {
+  margin-top: 0;
+}
+
+.voice-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.voice-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.7rem 0.9rem;
+  background: #f7f6f2;
+  border: 1px solid var(--border);
+  border-radius: 0.7rem;
+}
+
+.voice-item div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.voice-item strong {
+  font-size: 0.86rem;
+}
+
+.voice-item span {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.voice-use {
+  padding: 0.25rem 0.6rem;
+  color: #3a4944;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.guide-tips {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 0.85rem;
+}
+
+.guide-tips p {
+  margin: 0;
+  color: #44504c;
+  font-size: 0.83rem;
+  line-height: 1.55;
+}
+
 footer {
   max-width: 660px;
   margin: 1.25rem auto 0;
@@ -696,6 +897,16 @@ footer {
     font-size: 0.92rem;
   }
 
+  .view-tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .tab-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
   .intro-note {
     margin: 0.8rem;
   }
@@ -714,6 +925,12 @@ footer {
 
   .tag {
     display: none;
+  }
+
+  .voice-item {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.45rem;
   }
 
   .primary-action {
