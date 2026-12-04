@@ -2,8 +2,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
 const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
-const KOKORO_CDN_URL = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm";
-const KOKORO_MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
 
 const tabConverter = document.getElementById("tabConverter");
 const tabGuide = document.getElementById("tabGuide");
@@ -62,7 +60,6 @@ const downloadBtn = document.getElementById("downloadBtn");
 
 let cachedSegments = [];
 let currentUnitNoun = { singular: "trecho", plural: "trechos" };
-let kokoroInstancePromise = null;
 
 const analysisCache = new Map();
 let isAnalyzing = false;
@@ -118,12 +115,6 @@ const VOICES_BY_PROVIDER = {
     { id: "onwK4e9ZLuTAKqWW03F9", label: "Daniel (Masculina - Firme e Clara)", fileTag: "ElevenLabs_Daniel" },
     { id: "XB0fDUnXU5powFXDhCwa", label: "Charlotte (Feminina - Literária)", fileTag: "ElevenLabs_Charlotte" },
   ],
-  kokoro: [
-    { id: "af_heart", label: "Heart (Feminina — Kokoro Local Grátis)", fileTag: "Kokoro_Heart" },
-    { id: "af_sarah", label: "Sarah (Feminina Suave — Kokoro Local Grátis)", fileTag: "Kokoro_Sarah" },
-    { id: "am_michael", label: "Michael (Masculina — Kokoro Local Grátis)", fileTag: "Kokoro_Michael" },
-    { id: "am_santa", label: "Santa (Masculina Grave — Kokoro Local Grátis)", fileTag: "Kokoro_Santa" },
-  ],
 };
 
 function populateVoices() {
@@ -133,14 +124,6 @@ function populateVoices() {
   voiceSelect.innerHTML = voices
     .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`)
     .join("");
-
-  if (authCredentialInput) {
-    const isLocal = provider === "kokoro";
-    authCredentialInput.disabled = isLocal;
-    authCredentialInput.placeholder = isLocal
-      ? "Não precisa de senha para o Kokoro Local"
-      : "Digite a senha que você recebeu";
-  }
 
   if (speedRange) {
     speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
@@ -165,12 +148,6 @@ if (providerSelect) {
 const USD_TO_BRL = 5.80;
 
 const COST_TIERS = [
-  {
-    id: "kokoro",
-    label: "Kokoro Local (No Navegador — Offline/Cache)",
-    usdPerMillion: 0,
-    freeInfo: "100% gratuito e ilimitado (processado no seu navegador)",
-  },
   {
     id: "gemini",
     label: "Análise de Texto e Pronúncias (Gemini Flash)",
@@ -540,7 +517,6 @@ function cleanText(rawText, customDict = {}, genre = "prosa") {
 }
 
 function formatCurrencyBRL(usdValue) {
-  if (usdValue === 0) return "R$ 0,00 (Grátis)";
   const brl = usdValue * USD_TO_BRL;
   if (brl < 0.01) return "R$ 0,00 (menos de 1 centavo)";
   return brl.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -574,10 +550,9 @@ function updateCostEstimate() {
     const charsToBill = tier.fixedChars || charCount;
     const usdCost = (charsToBill / 1_000_000) * tier.usdPerMillion;
     const brlFormatted = formatCurrencyBRL(usdCost);
-    const usdLabel = usdCost === 0 ? "" : ` <span class="estimate-usd">(US$ ${usdCost.toFixed(3)})</span>`;
 
     return `<li>
-      <strong>${tier.label}:</strong> ${brlFormatted}${usdLabel}
+      <strong>${tier.label}:</strong> ${brlFormatted} <span class="estimate-usd">(US$ ${usdCost.toFixed(3)})</span>
       <br><span class="estimate-free">${tier.freeInfo}</span>
     </li>`;
   }).join("");
@@ -751,75 +726,6 @@ if (analyzeBtn) {
   });
 }
 
-async function getKokoroTTS() {
-  if (!kokoroInstancePromise) {
-    kokoroInstancePromise = (async () => {
-      updateProgress(12, "Baixando motor Kokoro TTS (~86 MB na 1ª vez, depois fica em cache)...");
-      const { KokoroTTS } = await import(KOKORO_CDN_URL);
-      const hasWebGPU = typeof navigator !== "undefined" && "gpu" in navigator;
-      return KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-        dtype: "q8",
-        device: hasWebGPU ? "webgpu" : "wasm",
-      });
-    })().catch((err) => {
-      kokoroInstancePromise = null;
-      throw err;
-    });
-  }
-  return kokoroInstancePromise;
-}
-
-async function synthesizeChunkKokoro(text, voiceId, speakingRate) {
-  const tts = await getKokoroTTS();
-  const audio = await tts.generate(text, {
-    voice: voiceId || "af_heart",
-    speed: parseFloat(speakingRate) || 1.0,
-  });
-  return {
-    samples: audio.audio,
-    samplingRate: audio.sampling_rate || 24000,
-  };
-}
-
-function encodeFloat32ChunksToWavBlob(pcmChunks, sampleRate = 24000) {
-  const totalSamples = pcmChunks.reduce((acc, chunk) => acc + chunk.samples.length, 0);
-  const dataSize = totalSamples * 2;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
-
-  const writeStr = (offset, str) => {
-    for (let i = 0; i < str.length; i++) {
-      view.setUint8(offset + i, str.charCodeAt(i));
-    }
-  };
-
-  writeStr(0, "RIFF");
-  view.setUint32(4, 36 + dataSize, true);
-  writeStr(8, "WAVE");
-  writeStr(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, sampleRate, true);
-  view.setUint32(28, sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeStr(36, "data");
-  view.setUint32(40, dataSize, true);
-
-  let offset = 44;
-  for (const chunk of pcmChunks) {
-    const samples = chunk.samples;
-    for (let i = 0; i < samples.length; i++) {
-      const s = Math.max(-1, Math.min(1, samples[i]));
-      view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-      offset += 2;
-    }
-  }
-
-  return new Blob([buffer], { type: "audio/wav" });
-}
-
 async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
   if (provider === "elevenlabs") {
     const isDirectElevenLabsKey = credential.startsWith("sk_");
@@ -948,7 +854,7 @@ if (convertBtn) {
     const file = pdfFileInput?.files[0];
     const provider = providerSelect?.value || "google";
 
-    if (provider !== "kokoro" && !credential) {
+    if (!credential) {
       alert("Por favor, insira a senha de acesso.");
       return;
     }
@@ -977,7 +883,7 @@ if (convertBtn) {
         throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
       }
 
-      const maxChunkSize = provider === "kokoro" ? 600 : provider === "elevenlabs" ? 2500 : 4500;
+      const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
       const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
       const audioBuffers = [];
 
@@ -988,30 +894,18 @@ if (convertBtn) {
           `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres)...`
         );
 
-        if (provider === "kokoro") {
-          const pcmChunk = await synthesizeChunkKokoro(
-            chunks[i],
-            voiceSelect?.value || "af_heart",
-            speedRange?.value || "1.0"
-          );
-          audioBuffers.push(pcmChunk);
-        } else {
-          const audioBytes = await synthesizeChunk(
-            chunks[i],
-            credential,
-            provider,
-            voiceSelect?.value || "pt-BR-Neural2-B",
-            speedRange?.value || "1.0"
-          );
-          audioBuffers.push(audioBytes);
-        }
+        const audioBytes = await synthesizeChunk(
+          chunks[i],
+          credential,
+          provider,
+          voiceSelect?.value || "pt-BR-Neural2-B",
+          speedRange?.value || "1.0"
+        );
+        audioBuffers.push(audioBytes);
       }
 
       updateProgress(98, "Unindo faixas de áudio...");
-      const isKokoro = provider === "kokoro";
-      const finalBlob = isKokoro
-        ? encodeFloat32ChunksToWavBlob(audioBuffers, audioBuffers[0]?.samplingRate || 24000)
-        : mergeAudioBuffers(audioBuffers);
+      const finalBlob = mergeAudioBuffers(audioBuffers);
       const audioUrl = URL.createObjectURL(finalBlob);
 
       const baseName = file.name.replace(/\.(pdf|epub|docx|txt|md)$/i, "");
@@ -1019,12 +913,11 @@ if (convertBtn) {
       const voiceTag = selectedOption?.dataset?.filetag || (voiceSelect?.value || "Voz").replace(/[^a-zA-Z0-9_-]/g, "_");
       const speedVal = (parseFloat(speedRange?.value) || 1.0).toFixed(2);
       const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
-      const ext = isKokoro ? "wav" : "mp3";
 
       if (audioPlayer) audioPlayer.src = audioUrl;
       if (downloadBtn) {
         downloadBtn.href = audioUrl;
-        downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.${ext}`;
+        downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.mp3`;
       }
 
       updateProgress(100, "Conversão concluída com sucesso!");
