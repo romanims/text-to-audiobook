@@ -1,5 +1,3 @@
-cd ~/Documents/GitHub/text-to-audiobook
-cat << 'EOF' > app.js
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -62,6 +60,45 @@ const downloadBtn = document.getElementById("downloadBtn");
 
 let cachedSegments = [];
 let currentUnitNoun = { singular: "trecho", plural: "trechos" };
+
+const analysisCache = new Map();
+let isAnalyzing = false;
+
+function getFileSignature(file) {
+  if (!file) return "";
+  return `${file.name}::${file.size}::${file.lastModified}`;
+}
+
+function applyAnalysisResult(analysis, fileName) {
+  if (
+    startPageInput &&
+    analysis.paginaInicio &&
+    Number.isInteger(analysis.paginaInicio) &&
+    analysis.paginaInicio >= 1 &&
+    analysis.paginaInicio <= cachedSegments.length
+  ) {
+    startPageInput.value = analysis.paginaInicio;
+  }
+
+  if (genreSelect && ["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
+    genreSelect.value = analysis.genero;
+  }
+
+  if (detectedBookInfo) {
+    detectedBookInfo.textContent = `Obra/Texto: ${analysis.obra || fileName} • Início sugerido: ${currentUnitNoun.singular} ${startPageInput?.value || 1}`;
+  }
+
+  const entries = Object.entries(analysis.pronuncias || {});
+  if (pronunciationBox) {
+    pronunciationBox.value = entries
+      .map(([orig, fon]) => `${orig} = ${fon}`)
+      .join("\n");
+  }
+
+  if (aiPanel) aiPanel.classList.remove("hidden");
+  updateCostEstimate();
+  return entries.length;
+}
 
 const VOICES_BY_PROVIDER = {
   google: [
@@ -613,6 +650,23 @@ if (analyzeBtn) {
       return;
     }
 
+    if (isAnalyzing) return;
+
+    const signature = getFileSignature(file);
+    if (signature && analysisCache.has(signature)) {
+      if (!cachedSegments.length) {
+        cachedSegments = await extractSegmentsFromFile(file);
+      }
+      const cached = analysisCache.get(signature);
+      const totalTerms = applyAnalysisResult(cached, file.name);
+      updateProgress(
+        100,
+        `Análise recuperada do cache! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${totalTerms} termos mapeados.`
+      );
+      return;
+    }
+
+    isAnalyzing = true;
     analyzeBtn.disabled = true;
     if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisando com IA...";
 
@@ -651,39 +705,21 @@ if (analyzeBtn) {
 
       const analysis = await response.json();
 
-      if (
-        startPageInput &&
-        analysis.paginaInicio &&
-        Number.isInteger(analysis.paginaInicio) &&
-        analysis.paginaInicio >= 1 &&
-        analysis.paginaInicio <= cachedSegments.length
-      ) {
-        startPageInput.value = analysis.paginaInicio;
+      if (signature) {
+        analysisCache.set(signature, analysis);
       }
 
-      if (genreSelect && ["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
-        genreSelect.value = analysis.genero;
-      }
-
-      if (detectedBookInfo) {
-        detectedBookInfo.textContent = `Obra/Texto: ${analysis.obra || file.name} • Início sugerido: ${currentUnitNoun.singular} ${startPageInput?.value || 1}`;
-      }
-
-      const entries = Object.entries(analysis.pronuncias || {});
-      if (pronunciationBox) {
-        pronunciationBox.value = entries
-          .map(([orig, fon]) => `${orig} = ${fon}`)
-          .join("\n");
-      }
-
-      if (aiPanel) aiPanel.classList.remove("hidden");
-      updateCostEstimate();
-      updateProgress(100, `Análise concluída! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${entries.length} termos mapeados.`);
+      const entriesCount = applyAnalysisResult(analysis, file.name);
+      updateProgress(
+        100,
+        `Análise concluída! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${entriesCount} termos mapeados.`
+      );
     } catch (error) {
       console.error(error);
       updateProgress(0, `Erro na análise: ${error.message}`);
       alert(`Não foi possível analisar com IA: ${error.message}`);
     } finally {
+      isAnalyzing = false;
       analyzeBtn.disabled = false;
       if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisar texto, trechos e pronúncias";
     }
@@ -895,5 +931,3 @@ if (convertBtn) {
     }
   });
 }
-EOF
-node --check app.js && git add app.js && git commit -m "fix: restore complete app.js syntax and audio conversion handler" && git push origin main
