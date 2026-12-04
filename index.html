@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Text to Audiobook</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- PDF.js via CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
@@ -45,7 +44,18 @@
         <input type="file" id="pdfFile" accept="application/pdf" />
       </div>
 
-      <button id="convertBtn" class="btn-primary">Gerar Audiolivro (MP3)</button>
+      <button type="button" id="analyzeBtn" class="btn-primary" style="background: #334155; margin-bottom: 10px;">
+        1. Analisar Obra e Pronúncias (IA)
+      </button>
+
+      <div id="aiPanel" class="field hidden" style="background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155;">
+        <p id="detectedBookInfo" style="margin: 0 0 8px 0; font-size: 0.9rem; color: #38bdf8;"></p>
+        <label for="pronunciationBox">Dicionário de Pronúncia (editável — formato: Original = Como ler)</label>
+        <textarea id="pronunciationBox" rows="5" style="width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 0.85rem;"></textarea>
+        <small>Você pode adicionar ou editar linhas antes de gerar o áudio.</small>
+      </div>
+
+      <button type="button" id="convertBtn" class="btn-primary">2. Gerar Audiolivro (MP3)</button>
 
       <div id="statusBox" class="status-box hidden">
         <p id="statusText">Preparando...</p>
