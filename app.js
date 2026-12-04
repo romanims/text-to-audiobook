@@ -54,25 +54,31 @@ const VOICES_BY_PROVIDER = {
 };
 
 function populateVoices() {
-  const provider = providerSelect.value;
+  if (!providerSelect || !voiceSelect) return;
+  const provider = providerSelect.value || "google";
   const voices = VOICES_BY_PROVIDER[provider] || [];
   voiceSelect.innerHTML = voices
     .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`)
     .join("");
 
-  speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
-  if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) {
-    speedRange.value = speedRange.max;
-    speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+  if (speedRange) {
+    speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
+    if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) {
+      speedRange.value = speedRange.max;
+      if (speedValue) {
+        speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+      }
+    }
   }
 }
+
+populateVoices();
+document.addEventListener("DOMContentLoaded", populateVoices);
 
 providerSelect.addEventListener("change", () => {
   populateVoices();
   updateCostEstimate();
 });
-
-populateVoices();
 
 const USD_TO_BRL = 5.80;
 
