@@ -19,6 +19,7 @@ const estimateSummary = document.getElementById("estimateSummary");
 const estimateList = document.getElementById("estimateList");
 
 const analyzeBtn = document.getElementById("analyzeBtn");
+const analyzeBtnLabel = document.getElementById("analyzeBtnLabel");
 const aiPanel = document.getElementById("aiPanel");
 const detectedBookInfo = document.getElementById("detectedBookInfo");
 const genreSelect = document.getElementById("genreSelect");
@@ -33,7 +34,6 @@ const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
-// Guarda array de strings (1 item por página) para permitir cortes instantâneos sem reler o PDF
 let cachedPages = [];
 
 const VOICES_BY_PROVIDER = {
@@ -125,7 +125,6 @@ function updateProgress(percent, message) {
   statusText.textContent = message;
 }
 
-// Extrai cada página preservando quebras de linha visuais para detectar cabeçalhos/rodapés
 async function extractPagesFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -157,7 +156,6 @@ async function extractPagesFromPDF(file) {
   return pages;
 }
 
-// Remove cabeçalhos e rodapés repetitivos (running headers/footers) entre as páginas selecionadas
 function stripRunningHeadersAndFooters(pagesSlice) {
   if (pagesSlice.length < 4) return pagesSlice.join("\n\n");
 
@@ -231,7 +229,6 @@ function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Limpeza profunda + adaptação prosódica por gênero
 function cleanText(rawText, customDict = {}, genre = "prosa") {
   let text = rawText
     .normalize("NFKC")
@@ -246,27 +243,21 @@ function cleanText(rawText, customDict = {}, genre = "prosa") {
     .replace(/[—–]/g, " - ")
     .replace(/…/g, "...")
     .replace(/[*•▪◦■□◆◇★☆]+/g, " ")
-    // Une palavras quebradas por hífen no fim da linha
     .replace(/([a-zA-ZÀ-ÿ])-\s*\n\s*([a-zA-ZÀ-ÿ])/g, "$1$2")
-    // Remove números de página isolados e URLs longas
     .replace(/^\s*\d+\s*$/gm, "")
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\r\n|\r/g, "\n");
 
-  // Adaptação prosódica conforme gênero textual
   if (genre === "poesia") {
-    // Preserva quebras de verso como pausas curtas e estrofes como pausas longas
     text = text
       .replace(/\n{2,}/g, " ... \n\n")
       .replace(/([^\n.!?:;])\n([^\n])/g, "$1, $2");
   } else if (genre === "tecnico") {
-    // Limpa marcações de alternativas/tópicos soltos e cria pausas entre blocos
     text = text
       .replace(/^\s*[a-eA-E]\)\s+/gm, ". ")
       .replace(/\n{2,}/g, ". \n\n")
       .replace(/([^\n.!?:;])\n([^\n])/g, "$1 $2");
   } else {
-    // Prosa: une quebras de linha internas de um mesmo parágrafo para leitura fluida
     text = text
       .replace(/\n{2,}/g, "\n\n")
       .replace(/([^\n.!?:;—-])\n([^\n])/g, "$1 $2");
@@ -310,7 +301,7 @@ function updateCostEstimate() {
   const mins = totalMinutes % 60;
   const durationLabel = hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
 
-  estimateSummary.textContent = `📊 ${selectedSlice.length} pág. selecionadas (${charCount.toLocaleString("pt-BR")} caracteres) • Duração: ~${durationLabel} (${speed.toFixed(2)}x)`;
+  estimateSummary.textContent = `${selectedSlice.length} pág. selecionadas (${charCount.toLocaleString("pt-BR")} caracteres) • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
 
   estimateList.innerHTML = COST_TIERS.map((tier) => {
     const charsToBill = tier.fixedChars || charCount;
@@ -318,8 +309,8 @@ function updateCostEstimate() {
     const brlFormatted = formatCurrencyBRL(usdCost);
 
     return `<li>
-      <strong>${tier.label}:</strong> ${brlFormatted} <span style="color: #94a3b8;">(US$ ${usdCost.toFixed(3)})</span>
-      <br><span style="font-size: 0.78rem; color: #38bdf8;">↳ ${tier.freeInfo}</span>
+      <strong>${tier.label}:</strong> ${brlFormatted} <span class="estimate-usd">(US$ ${usdCost.toFixed(3)})</span>
+      <br><span class="estimate-free">${tier.freeInfo}</span>
     </li>`;
   }).join("");
 
@@ -388,13 +379,12 @@ function splitTextIntoChunks(text, maxChars = 4500) {
   return chunks;
 }
 
-// ETAPA 1: Analisa obra, detecta página inicial útil, gênero e pronúncias via Gemini
 analyzeBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
 
   if (!credential) {
-    alert("Por favor, insira o Código de Acesso primeiro.");
+    alert("Por favor, insira a senha de acesso primeiro.");
     return;
   }
   if (!file) {
@@ -403,7 +393,7 @@ analyzeBtn.addEventListener("click", async () => {
   }
 
   analyzeBtn.disabled = true;
-  analyzeBtn.textContent = "Analisando obra com Gemini...";
+  analyzeBtnLabel.textContent = "Analisando obra com Gemini...";
 
   try {
     updateProgress(15, "Preparando amostra numerada das primeiras páginas...");
@@ -439,7 +429,6 @@ analyzeBtn.addEventListener("click", async () => {
 
     const analysis = await response.json();
 
-    // Atualiza página inicial se o Gemini encontrou pré-textuais
     if (
       analysis.paginaInicio &&
       Number.isInteger(analysis.paginaInicio) &&
@@ -449,7 +438,6 @@ analyzeBtn.addEventListener("click", async () => {
       startPageInput.value = analysis.paginaInicio;
     }
 
-    // Atualiza gênero prosódico
     if (["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
       genreSelect.value = analysis.genero;
     }
@@ -470,7 +458,7 @@ analyzeBtn.addEventListener("click", async () => {
     alert(`Não foi possível analisar com IA: ${error.message}`);
   } finally {
     analyzeBtn.disabled = false;
-    analyzeBtn.textContent = "1. Analisar Obra, Páginas e Pronúncias (IA)";
+    analyzeBtnLabel.textContent = "Analisar obra, páginas e pronúncias";
   }
 });
 
@@ -602,7 +590,7 @@ convertBtn.addEventListener("click", async () => {
   const provider = providerSelect.value;
 
   if (!credential) {
-    alert("Por favor, insira o Código de Acesso ou sua API Key.");
+    alert("Por favor, insira a senha de acesso.");
     return;
   }
   if (!file) {
