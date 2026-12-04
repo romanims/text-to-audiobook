@@ -9,6 +9,10 @@ const speedRange = document.getElementById("speedRange");
 const speedValue = document.getElementById("speedValue");
 const pdfFileInput = document.getElementById("pdfFile");
 
+const estimateBox = document.getElementById("estimateBox");
+const estimateSummary = document.getElementById("estimateSummary");
+const estimateList = document.getElementById("estimateList");
+
 const analyzeBtn = document.getElementById("analyzeBtn");
 const aiPanel = document.getElementById("aiPanel");
 const detectedBookInfo = document.getElementById("detectedBookInfo");
@@ -23,6 +27,38 @@ const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
+let cachedExtractedText = "";
+
+const USD_TO_BRL = 5.80;
+
+const COST_TIERS = [
+  {
+    id: "gemini",
+    label: "Análise de Obra e Pronúncias (Gemini Flash)",
+    fixedChars: 4000,
+    usdPerMillion: 0.30,
+    freeInfo: "Grátis na cota diária do AI Studio",
+  },
+  {
+    id: "wavenet",
+    label: "Google WaveNet (Masculina / Feminina)",
+    usdPerMillion: 4.00,
+    freeInfo: "Grátis até 4M caracteres/mês",
+  },
+  {
+    id: "neural2",
+    label: "Google Neural2 (Natural / Suave)",
+    usdPerMillion: 16.00,
+    freeInfo: "Grátis até 1M caracteres/mês",
+  },
+  {
+    id: "elevenlabs",
+    label: "ElevenLabs (Multilingual v2 — Ultra Natural)",
+    usdPerMillion: 180.00,
+    freeInfo: "Grátis até 10 mil caracteres/mês",
+  },
+];
+
 authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
 authCredentialInput.addEventListener("input", () => {
   localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
@@ -30,7 +66,10 @@ authCredentialInput.addEventListener("input", () => {
 
 speedRange.addEventListener("input", () => {
   speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+  updateCostEstimate();
 });
+
+pronunciationBox.addEventListener("input", updateCostEstimate);
 
 function updateProgress(percent, message) {
   statusBox.classList.remove("hidden");
@@ -83,48 +122,96 @@ function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Limpeza profunda: corrige ligaduras ("princk i pios"), hífens, ruídos de PDF,
-// consoantes duplas ("Raffaela") e aplica o dicionário gerado pelo Gemini
+// Limpeza profunda: corrige ligaduras, hífens, ruídos de PDF, consoantes duplas e dicionário
 function cleanText(rawText, customDict = {}) {
   let text = rawText
-    // 1. Decompõe ligaduras tipográficas de PDF (ﬁ, ﬂ, ﬀ, ﬃ, ﬄ, etc.)
     .normalize("NFKC")
     .replace(/\uFB00/g, "ff")
     .replace(/\uFB01/g, "fi")
     .replace(/\uFB02/g, "fl")
     .replace(/\uFB03/g, "ffi")
     .replace(/\uFB04/g, "ffl")
-    // 2. Remove caracteres de controle invisíveis e replacement char ()
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, "")
-    // 3. Normaliza aspas tipográficas, travessões e reticências
     .replace(/[“”«»]/g, '"')
     .replace(/[‘’]/g, "'")
     .replace(/[—–]/g, " - ")
     .replace(/…/g, "...")
-    // 4. Remove símbolos decorativos isolados (asteriscos de cena, bullets, etc.)
     .replace(/[*•▪◦■□◆◇★☆]+/g, " ")
-    // 5. Une palavras quebradas por hífen no fim da linha
     .replace(/([a-zA-ZÀ-ÿ])-\s*\n\s*([a-zA-ZÀ-ÿ])/g, "$1$2")
-    // 6. Remove números de página isolados e URLs longas
     .replace(/^\s*\d+\s*$/gm, "")
     .replace(/https?:\/\/\S+/gi, "")
     .replace(/\r\n|\r/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .replace(/[ \t]{2,}/g, " ");
 
-  // 7. Aplica o dicionário fonético do Gemini / usuário (antes da regra de consoantes duplas)
   const sortedKeys = Object.keys(customDict).sort((a, b) => b.length - a.length);
   for (const original of sortedKeys) {
     const regex = new RegExp(`\\b${escapeRegExp(original)}\\b`, "gi");
     text = text.replace(regex, customDict[original]);
   }
 
-  // 8. Reduz consoantes duplas não nativas do PT-BR (mantendo rr, ss e cc)
-  // Evita que o TTS soletrar nomes como "Raffaella" -> "R-a-f-f-a-e-l-l-a"
   text = text.replace(/([bdfghjklmnpqtvwxz])\1+/gi, "$1");
 
   return text.trim();
 }
+
+function formatCurrencyBRL(usdValue) {
+  const brl = usdValue * USD_TO_BRL;
+  if (brl < 0.01) return "R$ 0,00 (menos de 1 centavo)";
+  return brl.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function updateCostEstimate() {
+  if (!cachedExtractedText) return;
+
+  const cleaned = cleanText(cachedExtractedText, parsePronunciationDictionary());
+  const charCount = cleaned.length;
+  const speed = parseFloat(speedRange.value) || 1.0;
+
+  const totalMinutes = Math.max(1, Math.round(charCount / 900 / speed));
+  const hours = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  const durationLabel = hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
+
+  estimateSummary.textContent = `📊 ${charCount.toLocaleString("pt-BR")} caracteres • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
+
+  estimateList.innerHTML = COST_TIERS.map((tier) => {
+    const charsToBill = tier.fixedChars || charCount;
+    const usdCost = (charsToBill / 1_000_000) * tier.usdPerMillion;
+    const brlFormatted = formatCurrencyBRL(usdCost);
+
+    return `<li>
+      <strong>${tier.label}:</strong> ${brlFormatted} <span style="color: #94a3b8;">(US$ ${usdCost.toFixed(3)})</span>
+      <br><span style="font-size: 0.78rem; color: #38bdf8;">↳ ${tier.freeInfo}</span>
+    </li>`;
+  }).join("");
+
+  estimateBox.classList.remove("hidden");
+}
+
+// Dispara a leitura e estimativa assim que o arquivo PDF é escolhido
+pdfFileInput.addEventListener("change", async () => {
+  const file = pdfFileInput.files[0];
+  cachedExtractedText = "";
+
+  if (!file) {
+    estimateBox.classList.add("hidden");
+    return;
+  }
+
+  aiPanel.classList.add("hidden");
+  resultBox.classList.add("hidden");
+
+  try {
+    updateProgress(10, "Lendo PDF e calculando estimativa de custos...");
+    cachedExtractedText = await extractTextFromPDF(file);
+    statusBox.classList.add("hidden");
+    updateCostEstimate();
+  } catch (error) {
+    console.error(error);
+    updateProgress(0, `Erro ao ler PDF: ${error.message}`);
+  }
+});
 
 function splitTextIntoChunks(text, maxChars = 4500) {
   const sentences = text.match(/[^.!?]+[.!?]+[\])'"`’”]*|.+/g) || [text];
@@ -176,7 +263,7 @@ analyzeBtn.addEventListener("click", async () => {
 
   try {
     updateProgress(15, "Extraindo amostra das primeiras páginas...");
-    const sampleRaw = await extractTextFromPDF(file, 4);
+    const sampleRaw = cachedExtractedText || (await extractTextFromPDF(file, 4));
     const sampleClean = sampleRaw.normalize("NFKC").replace(/\s+/g, " ").trim();
 
     updateProgress(55, "Identificando obra e mapeando pronúncias no Google...");
@@ -207,6 +294,7 @@ analyzeBtn.addEventListener("click", async () => {
       .join("\n");
 
     aiPanel.classList.remove("hidden");
+    updateCostEstimate();
     updateProgress(100, `Análise concluída! ${entries.length} termos mapeados.`);
   } catch (error) {
     console.error(error);
@@ -279,7 +367,7 @@ function mergeAudioBuffers(buffers) {
   return new Blob([merged], { type: "audio/mp3" });
 }
 
-// ETAPA 2: Gera o audiolivro aplicando todas as limpezas e pronúncias
+// ETAPA 2: Gera o audiolivro e nomeia o MP3 com o modelo de voz (e velocidade, se != 1.00x)
 convertBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
@@ -297,8 +385,8 @@ convertBtn.addEventListener("click", async () => {
   resultBox.classList.add("hidden");
 
   try {
-    updateProgress(5, "Iniciando leitura completa do PDF...");
-    const rawText = await extractTextFromPDF(file);
+    updateProgress(5, "Preparando texto do PDF...");
+    const rawText = cachedExtractedText || (await extractTextFromPDF(file));
 
     updateProgress(22, "Limpando caracteres e aplicando dicionário fonético...");
     const customDict = parsePronunciationDictionary();
@@ -332,9 +420,13 @@ convertBtn.addEventListener("click", async () => {
     const audioUrl = URL.createObjectURL(finalBlob);
 
     const baseName = file.name.replace(/\.pdf$/i, "");
+    const voiceModel = voiceSelect.value.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const speedVal = parseFloat(speedRange.value).toFixed(2);
+    const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
+
     audioPlayer.src = audioUrl;
     downloadBtn.href = audioUrl;
-    downloadBtn.download = `${baseName}.mp3`;
+    downloadBtn.download = `${baseName}_${voiceModel}${speedSuffix}.mp3`;
 
     updateProgress(100, "Conversão concluída com sucesso!");
     resultBox.classList.remove("hidden");
