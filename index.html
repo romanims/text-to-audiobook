@@ -3,106 +3,139 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#f3f1ec" />
   <title>Text to Audiobook</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <main class="container">
-    <header>
-      <h1>Text to Audiobook</h1>
-      <p>Converta livros e documentos PDF em arquivos MP3 contínuos com vozes neurais.</p>
+    <header class="hero">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" role="img">
+          <path d="M5 4.75A2.75 2.75 0 0 1 7.75 2H18a1 1 0 0 1 1 1v14.25a.75.75 0 0 1-.75.75H7.5A2.5 2.5 0 0 0 5 20.5V4.75Z"/>
+          <path d="M5 20.5A2.5 2.5 0 0 1 7.5 18H19v3a1 1 0 0 1-1 1H7.5A2.5 2.5 0 0 1 5 19.5"/>
+          <path d="M9 8.5h6M9 12h4"/>
+        </svg>
+      </div>
+      <div>
+        <p class="eyebrow">Conversor de PDF para áudio</p>
+        <h1>Text to Audiobook</h1>
+        <p class="hero-copy">Transforme livros e documentos em audiolivros MP3 com vozes neurais, no seu ritmo.</p>
+      </div>
     </header>
 
-    <section class="card">
-      <div class="field">
-        <label for="authCredential">Código de Acesso (Beta) ou API Key (Google / ElevenLabs)</label>
-        <input type="password" id="authCredential" placeholder="Digite o código de acesso, AIzaSy... ou sk_..." />
-        <small>Use o código de convite para testar ou cole sua própria chave do Google Cloud ou ElevenLabs.</small>
+    <section class="workspace" aria-label="Configuração do audiolivro">
+      <div class="intro-note">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/>
+          <path d="M12 11v6M12 7.5v.01"/>
+        </svg>
+        <p><strong>Como funciona:</strong> configure o acesso, escolha seu PDF e personalize a narração. Você poderá ouvir e baixar o MP3 ao final.</p>
       </div>
 
-      <div class="row">
-        <div class="field">
-          <label for="providerSelect">Motor de Voz (Provedor)</label>
-          <select id="providerSelect">
-            <option value="google">Google Cloud TTS (Cota Mensal Alta)</option>
-            <option value="elevenlabs">ElevenLabs (Ultra Natural / Multilíngue)</option>
-          </select>
+      <details class="step-section" open>
+        <summary>
+          <span class="step-number">1</span>
+          <span class="step-heading">
+            <strong>Acesso e voz</strong>
+            <small>Escolha o provedor e o estilo da narração</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+
+        <div class="step-content">
+          <div class="field">
+            <label for="authCredential">Senha de acesso</label>
+            <input type="password" id="authCredential" autocomplete="off" placeholder="Digite a senha que você recebeu" />
+            <small class="field-help">Informe a senha de convite enviada para você. Ela fica salva somente neste navegador.</small>
+          </div>
+
+          <div class="row">
+            <div class="field">
+              <label for="providerSelect">Provedor de voz</label>
+              <select id="providerSelect">
+                <option value="google">Google Cloud TTS</option>
+                <option value="elevenlabs">ElevenLabs</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="voiceSelect">Voz da narração</label>
+              <select id="voiceSelect"></select>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="range-label">
+              <label for="speedRange">Velocidade</label>
+              <output id="speedValue" for="speedRange">1.00x</output>
+            </div>
+            <input type="range" id="speedRange" min="0.7" max="1.2" step="0.05" value="1.0" />
+            <div class="range-scale" aria-hidden="true">
+              <span>Mais calma</span>
+              <span>Mais rápida</span>
+            </div>
+          </div>
         </div>
+      </details>
 
-        <div class="field">
-          <label for="voiceSelect">Voz</label>
-          <select id="voiceSelect"></select>
+      <details class="step-section" open>
+        <summary>
+          <span class="step-number">2</span>
+          <span class="step-heading">
+            <strong>Escolha o documento</strong>
+            <small>Envie o PDF e defina o intervalo de páginas</small>
+          </span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
+
+        <div class="step-content">
+          <div class="field">
+            <label for="pdfFile">Arquivo PDF</label>
+            <div class="file-field">
+              <input type="file" id="pdfFile" accept="application/pdf" />
+            </div>
+            <small class="field-help">O documento é processado diretamente no seu navegador.</small>
+          </div>
+
+          <div id="pageRangeRow" class="row hidden">
+            <div class="field">
+              <label for="startPageInput">Página inicial (pula sumário/ISBN)</label>
+              <input type="number" id="startPageInput" min="1" value="1" />
+            </div>
+            <div class="field">
+              <label for="endPageInput">Página final</label>
+              <input type="number" id="endPageInput" min="1" value="1" />
+            </div>
+          </div>
+
+          <div id="estimateBox" class="estimate-box hidden">
+            <p id="estimateSummary" class="estimate-summary"></p>
+            <ul id="estimateList" class="estimate-list"></ul>
+            <small>Valores estimados fora da franquia gratuita mensal de cada serviço (cotação de referência: US$ 1 = R$ 5,80).</small>
+          </div>
         </div>
-      </div>
+      </details>
 
-      <div class="field">
-        <label for="speedRange">Velocidade: <span id="speedValue">1.00x</span></label>
-        <input type="range" id="speedRange" min="0.7" max="1.2" step="0.05" value="1.0" />
-      </div>
+      <details class="step-section" open>
+        <summary>
+          <span class="step-number">3</span>
+          <span class="step-heading">
+            <strong>Ajuste de pronúncias e leitura</strong>
+            <small>Etapa opcional com análise por IA</small>
+          </span>
+          <span class="tag">Opcional</span>
+          <span class="chevron" aria-hidden="true"></span>
+        </summary>
 
-      <div class="field">
-        <label for="pdfFile">Arquivo PDF</label>
-        <input type="file" id="pdfFile" accept="application/pdf" />
-      </div>
+        <div class="step-content">
+          <p class="section-description">A IA identifica a obra, sugere a página inicial sem sumário/ISBN e ajusta a leitura de nomes, lugares e expressões antes da conversão.</p>
+          <button type="button" id="analyzeBtn" class="button button-secondary">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m12 3 1.15 3.35L16.5 7.5l-3.35 1.15L12 12l-1.15-3.35L7.5 7.5l3.35-1.15L12 3ZM18.5 13l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3ZM6 13l.85 2.15L9 16l-2.15.85L6 19l-.85-2.15L3 16l2.15-.85L6 13Z"/>
+            </svg>
+            <span id="analyzeBtnLabel">Analisar obra, páginas e pronúncias</span>
+          </button>
 
-      <div id="pageRangeRow" class="row hidden" style="margin-top: 10px;">
-        <div class="field">
-          <label for="startPageInput">Página inicial (pula sumário/ISBN)</label>
-          <input type="number" id="startPageInput" min="1" value="1" />
-        </div>
-        <div class="field">
-          <label for="endPageInput">Página final</label>
-          <input type="number" id="endPageInput" min="1" value="1" />
-        </div>
-      </div>
-
-      <div id="estimateBox" class="field hidden" style="background: #0f172a; padding: 14px 16px; border-radius: 8px; border: 1px solid #334155; margin-top: 12px;">
-        <p id="estimateSummary" style="margin: 0 0 10px 0; font-weight: 600; color: #f8fafc; font-size: 0.95rem;"></p>
-        <ul id="estimateList" style="margin: 0; padding-left: 18px; font-size: 0.85rem; color: #cbd5e1; line-height: 1.7;"></ul>
-        <small style="display: block; margin-top: 8px; color: #64748b;">
-          * Valores estimados fora da franquia gratuita mensal de cada serviço (cotação ref.: US$ 1 = R$ 5,80).
-        </small>
-      </div>
-
-      <button type="button" id="analyzeBtn" class="btn-primary" style="background: #334155; margin-bottom: 10px;">
-        1. Analisar Obra, Páginas e Pronúncias (IA)
-      </button>
-
-      <div id="aiPanel" class="field hidden" style="background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155;">
-        <p id="detectedBookInfo" style="margin: 0 0 10px 0; font-size: 0.9rem; color: #38bdf8;"></p>
-
-        <div class="field" style="margin-bottom: 10px;">
-          <label for="genreSelect">Estilo de Leitura (Prosódia)</label>
-          <select id="genreSelect">
-            <option value="prosa">Prosa / Romance (fluxo contínuo de parágrafos)</option>
-            <option value="poesia">Poesia / Versos (preserva quebras e pausas curtas)</option>
-            <option value="tecnico">Técnico / Estudo (pausas entre tópicos e limpeza de listas)</option>
-          </select>
-        </div>
-
-        <label for="pronunciationBox">Dicionário de Pronúncia (editável — formato: Original = Como ler)</label>
-        <textarea id="pronunciationBox" rows="5" style="width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 8px; font-family: monospace; font-size: 0.85rem;"></textarea>
-        <small>Você pode adicionar ou editar linhas antes de gerar o áudio.</small>
-      </div>
-
-      <button type="button" id="convertBtn" class="btn-primary">2. Gerar Audiolivro (MP3)</button>
-
-      <div id="statusBox" class="status-box hidden">
-        <p id="statusText">Preparando...</p>
-        <div class="progress-bar">
-          <div id="progressFill" class="progress-fill"></div>
-        </div>
-      </div>
-
-      <div id="resultBox" class="result-box hidden">
-        <h3>Audiolivro pronto!</h3>
-        <audio id="audioPlayer" controls></audio>
-        <a id="downloadBtn" class="btn-download" download="audiolivro.mp3">Baixar Arquivo MP3</a>
-      </div>
-    </section>
-  </main>
-
-  <script src="app.js"></script>
-</body>
-</html>
+          <div id="aiPanel" class="
