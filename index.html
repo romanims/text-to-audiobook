@@ -23,7 +23,7 @@
       <div>
         <p class="eyebrow">Conversor de texto para áudio</p>
         <h1>Text to Audiobook</h1>
-        <p class="hero-copy">Transforma livros, artigos e ficheiros de texto em audiolivros MP3 com vozes neurais, ao teu ritmo.</p>
+        <p class="hero-copy">Transforme livros, artigos e arquivos de texto em audiolivros MP3 com vozes neurais, no seu ritmo.</p>
       </div>
     </header>
 
@@ -51,7 +51,7 @@
           <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"/>
           <path d="M12 11v6M12 7.5v.01"/>
         </svg>
-        <p><strong>Como funciona:</strong> configura o acesso, escolhe o teu ficheiro de texto ou documento e personaliza a narração. Poderás ouvir e descarregar o MP3 no final.</p>
+        <p><strong>Como funciona:</strong> configure o acesso, escolha seu arquivo de texto ou documento e personalize a narração. Você poderá ouvir e baixar o MP3 ao final.</p>
       </div>
 
       <details class="step-section" open>
@@ -59,7 +59,7 @@
           <span class="step-number">1</span>
           <span class="step-heading">
             <strong>Acesso e voz</strong>
-            <small>Escolhe o fornecedor e o estilo da narração</small>
+            <small>Escolha o provedor e o estilo da narração</small>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </summary>
@@ -67,13 +67,13 @@
         <div class="step-content">
           <div class="field">
             <label for="authCredential">Senha de acesso</label>
-            <input type="password" id="authCredential" autocomplete="off" placeholder="Digita a senha que recebeste" />
-            <small class="field-help">Indica a senha de convite enviada para ti. Fica guardada apenas neste navegador.</small>
+            <input type="password" id="authCredential" autocomplete="off" placeholder="Digite a senha que você recebeu" />
+            <small class="field-help">Informe a senha de convite enviada para você. Ela fica salva somente neste navegador.</small>
           </div>
 
           <div class="row">
             <div class="field">
-              <label for="providerSelect">Fornecedor de voz</label>
+              <label for="providerSelect">Provedor de voz</label>
               <select id="providerSelect">
                 <option value="google">Google Cloud TTS</option>
                 <option value="elevenlabs">ElevenLabs</option>
@@ -104,24 +104,24 @@
         <summary>
           <span class="step-number">2</span>
           <span class="step-heading">
-            <strong>Escolhe o texto ou documento</strong>
-            <small>Envia um ficheiro PDF, EPUB, DOCX ou TXT e define o intervalo</small>
+            <strong>Escolha o texto ou documento</strong>
+            <small>Envie um arquivo PDF, EPUB, DOCX ou TXT e defina o intervalo</small>
           </span>
           <span class="chevron" aria-hidden="true"></span>
         </summary>
 
         <div class="step-content">
           <div class="field">
-            <label for="pdfFile">Ficheiro de texto ou documento</label>
+            <label for="pdfFile">Arquivo de texto ou documento</label>
             <div class="file-field">
               <input type="file" id="pdfFile" accept=".pdf,.epub,.docx,.txt,.md,application/pdf,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown" />
             </div>
-            <small class="field-help">Formatos aceites: PDF, EPUB, DOCX e TXT/MD. O ficheiro é processado diretamente no teu navegador.</small>
+            <small class="field-help">Formatos aceitos: PDF, EPUB, DOCX e TXT/MD. O arquivo é processado diretamente no seu navegador.</small>
           </div>
 
           <div id="pageRangeRow" class="row hidden">
             <div class="field">
-              <label id="startUnitLabel" for="startPageInput">Trecho inicial (salta índice/créditos)</label>
+              <label id="startUnitLabel" for="startPageInput">Trecho inicial (pula sumário/créditos)</label>
               <input type="number" id="startPageInput" min="1" value="1" />
             </div>
             <div class="field">
@@ -150,7 +150,7 @@
         </summary>
 
         <div class="step-content">
-          <p class="section-description">A IA identifica a obra ou o texto, sugere o ponto inicial sem índice/créditos e ajusta a leitura de nomes, locais e expressões antes da conversão.</p>
+          <p class="section-description">A IA identifica a obra ou o texto, sugere o ponto inicial sem sumário/créditos e ajusta a leitura de nomes, lugares e expressões antes da conversão.</p>
           <button type="button" id="analyzeBtn" class="button button-secondary">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="m12 3 1.15 3.35L16.5 7.5l-3.35 1.15L12 12l-1.15-3.35L7.5 7.5l3.35-1.15L12 3ZM18.5 13l.7 2.3 2.3.7-2.3.7-.7 2.3-.7-2.3-2.3-.7 2.3-.7.7-2.3ZM6 13l.85 2.15L9 16l-2.15.85L6 19l-.85-2.15L3 16l2.15-.85L6 13Z"/>
@@ -171,7 +171,7 @@
             <div class="field">
               <label for="pronunciationBox">Dicionário de pronúncia</label>
               <textarea id="pronunciationBox" rows="5" placeholder="Original = Como ler"></textarea>
-              <small class="field-help">Uma expressão por linha. Podes rever, adicionar ou remover sugestões.</small>
+              <small class="field-help">Uma expressão por linha. Você pode revisar, adicionar ou remover sugestões.</small>
             </div>
           </div>
         </div>
@@ -179,7 +179,7 @@
 
       <div class="primary-action">
         <div>
-          <strong>Pronto para criar o teu audiolivro?</strong>
+          <strong>Pronto para criar seu audiolivro?</strong>
           <span>O tempo de geração depende do tamanho do texto ou documento.</span>
         </div>
         <button type="button" id="convertBtn" class="button button-primary">
@@ -193,7 +193,7 @@
       <div id="statusBox" class="status-box hidden" role="status" aria-live="polite">
         <div class="status-heading">
           <span class="status-pulse" aria-hidden="true"></span>
-          <p id="statusText">A preparar...</p>
+          <p id="statusText">Preparando...</p>
         </div>
         <div class="progress-bar" aria-hidden="true">
           <div id="progressFill" class="progress-fill"></div>
@@ -209,8 +209,8 @@
           </span>
           <div>
             <p class="result-kicker">Conversão concluída</p>
-            <h2>O teu audiolivro está pronto</h2>
-            <p>Ouve uma prévia ou guarda o MP3 no teu dispositivo.</p>
+            <h2>Seu audiolivro está pronto</h2>
+            <p>Ouça uma prévia ou salve o MP3 no seu dispositivo.</p>
           </div>
         </div>
         <audio id="audioPlayer" controls></audio>
@@ -219,8 +219,8 @@
             <path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>
           </svg>
           <span>
-            <strong>Descarregar audiolivro</strong>
-            <small>Ficheiro MP3</small>
+            <strong>Baixar audiolivro</strong>
+            <small>Arquivo MP3</small>
           </span>
           <svg class="download-arrow" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 18l6-6-6-6"/>
@@ -233,8 +233,8 @@
     <section id="guideView" class="workspace guide-view hidden" role="tabpanel" aria-labelledby="tabGuide">
       <div class="guide-header">
         <p class="eyebrow">Referência rápida</p>
-        <h2>Formatos aceites, motores de voz e vozes</h2>
-        <p>Vê como cada formato de ficheiro de texto ou documento é lido, as diferenças entre as APIs e que voz combina melhor com o teu material.</p>
+        <h2>Formatos aceitos, motores de voz e vozes</h2>
+        <p>Veja como cada formato de arquivo de texto ou documento é lido, as diferenças entre as APIs e qual voz combina melhor com o seu material.</p>
       </div>
 
       <div class="guide-section">
@@ -261,7 +261,7 @@
               <strong>DOCX (.docx) e TXT / MD (.txt, .md)</strong>
               <span class="guide-badge">Rascunhos e Notas</span>
             </div>
-            <p>Extrai o texto de documentos do Word ou ficheiros de texto simples e Markdown de forma limpa e direta no navegador.</p>
+            <p>Extrai o texto de documentos do Word ou arquivos de texto puro e Markdown de forma limpa e direta no navegador.</p>
           </article>
         </div>
       </div>
@@ -274,7 +274,7 @@
               <strong>Google Cloud TTS — Neural2</strong>
               <span class="guide-badge">Equilíbrio Ideal</span>
             </div>
-            <p>Vozes neurais de última geração do Google em Português do Brasil. Mantém entoação natural mesmo em leituras longas e aceita velocidade até <strong>1.50x</strong>.</p>
+            <p>Vozes neurais de última geração do Google em Português do Brasil. Mantém entonação natural mesmo em leituras longas e aceita velocidade até <strong>1.50x</strong>.</p>
             <ul class="guide-meta">
               <li><strong>Indicado para:</strong> livros completos, artigos longos e estudos.</li>
               <li><strong>Franquia gratuita:</strong> 1 milhão de caracteres/mês (~15h de áudio).</li>
@@ -284,11 +284,11 @@
           <article class="guide-card">
             <div class="guide-card-top">
               <strong>Google Cloud TTS — WaveNet</strong>
-              <span class="guide-badge">Alta Quota</span>
+              <span class="guide-badge">Alta Cota</span>
             </div>
-            <p>Modelo neural leve e estável, com dicção bem marcada e excelente rendimento para documentos extensos ou sebentas.</p>
+            <p>Modelo neural leve e estável, com dicção bem marcada e excelente rendimento para documentos extensos ou apostilas.</p>
             <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> sebentas, leis, documentos extensos e revisões rápidas.</li>
+              <li><strong>Indicado para:</strong> apostilas, leis, documentos extensos e revisões rápidas.</li>
               <li><strong>Franquia gratuita:</strong> 4 milhões de caracteres/mês (~60h de áudio).</li>
             </ul>
           </article>
@@ -300,7 +300,7 @@
             </div>
             <p>Síntese com respiração, pausas dramáticas e pronúncia nativa de nomes estrangeiros (italiano, inglês, francês) misturados ao texto em português. Velocidade de <strong>0.70x a 1.20x</strong>.</p>
             <ul class="guide-meta">
-              <li><strong>Indicado para:</strong> contos, crónicas, trechos literários e diálogos.</li>
+              <li><strong>Indicado para:</strong> contos, crônicas, trechos literários e diálogos.</li>
               <li><strong>Franquia gratuita:</strong> 10 mil caracteres/mês (~10 min de áudio).</li>
             </ul>
           </article>
@@ -331,14 +331,14 @@
               <strong>Neural2-C</strong>
               <span>Feminina • Tom mais suave e acolhedor</span>
             </div>
-            <span class="voice-use">Leitura noturna / crónicas</span>
+            <span class="voice-use">Leitura noturna / crônicas</span>
           </div>
           <div class="voice-item">
             <div>
               <strong>WaveNet-B / WaveNet-A</strong>
-              <span>Masculina e Feminina • Dicção firme e económica</span>
+              <span>Masculina e Feminina • Dicção firme e econômica</span>
             </div>
-            <span class="voice-use">Textos longos e sebentas</span>
+            <span class="voice-use">Textos longos e apostilas</span>
           </div>
         </div>
 
@@ -385,15 +385,15 @@
       <div class="guide-section">
         <h3>4. Curadoria Automática com IA (Gemini)</h3>
         <div class="guide-tips">
-          <p><strong>Corte de trechos pré-textuais:</strong> a IA analisa o início do texto ou documento para identificar onde terminam capa, ficha, índice ou créditos, sugerindo o ponto inicial da leitura.</p>
+          <p><strong>Corte de trechos pré-textuais:</strong> a IA analisa o início do texto ou documento para identificar onde terminam capa, ficha, sumário ou créditos, sugerindo o ponto inicial da leitura.</p>
           <p><strong>Limpeza de repetições:</strong> títulos de capítulos ou nomes de autores que se repetem no topo ou rodapé de páginas são removidos para não interromper frases no meio.</p>
-          <p><strong>Prosódia por género:</strong> em <em>Poesia</em>, as quebras de verso ganham pausas curtas; em <em>Prosa</em>, linhas quebradas são unidas em parágrafos contínuos.</p>
+          <p><strong>Prosódia por gênero:</strong> em <em>Poesia</em>, as quebras de verso ganham pausas curtas; em <em>Prosa</em>, linhas quebradas são unidas em parágrafos contínuos.</p>
         </div>
       </div>
     </section>
 
     <footer>
-      Os teus ficheiros de texto e documentos permanecem no navegador. Apenas o texto necessário é enviado ao fornecedor de voz escolhido.
+      Seus arquivos de texto e documentos permanecem no navegador. Apenas o texto necessário é enviado ao provedor de voz escolhido.
     </footer>
   </main>
 
