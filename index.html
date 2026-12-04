@@ -3,23 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PDF para Audiolivro | Google TTS</title>
+  <title>Text to Audiobook</title>
   <link rel="stylesheet" href="style.css" />
-  <!-- Biblioteca PDF.js da Mozilla -->
+  <!-- PDF.js via CDN -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <main class="container">
     <header>
-      <h1>Texto para Audiolivro</h1>
-      <p>Extraia, limpe e converta textos em MP3 diretamente no navegador usando a Google Cloud Text-to-Speech API.</p>
+      <h1>Text to Audiobook</h1>
+      <p>Converta livros e documentos PDF em arquivos MP3 contínuos com vozes neurais.</p>
     </header>
 
     <section class="card">
       <div class="field">
-        <label for="apiKey">Google Cloud API Key</label>
-        <input type="password" id="apiKey" placeholder="AIzaSy..." />
-        <small>Salva apenas no <code>localStorage</code> do seu navegador. Nunca é enviada a terceiros.</small>
+        <label for="authCredential">Código de Acesso (Beta) ou Google Cloud API Key</label>
+        <input type="password" id="authCredential" placeholder="Digite o código de acesso ou AIzaSy..." />
+        <small>Use o código de convite para testar gratuitamente ou cole sua própria API Key.</small>
       </div>
 
       <div class="row">
@@ -35,8 +35,8 @@
         </div>
 
         <div class="field">
-          <label for="speakingRate">Velocidade da Fala (<span id="rateValue">1.0x</span>)</label>
-          <input type="range" id="speakingRate" min="0.7" max="1.5" step="0.05" value="1.0" />
+          <label for="speedRange">Velocidade: <span id="speedValue">1.00x</span></label>
+          <input type="range" id="speedRange" min="0.7" max="1.5" step="0.05" value="1.0" />
         </div>
       </div>
 
@@ -45,26 +45,19 @@
         <input type="file" id="pdfFile" accept="application/pdf" />
       </div>
 
-      <div class="options">
-        <label class="checkbox-label">
-          <input type="checkbox" id="cleanTextCheck" checked />
-          Limpar quebras de linha, hifens de fim de linha e números de página
-        </label>
-      </div>
+      <button id="convertBtn" class="btn-primary">Gerar Audiolivro (MP3)</button>
 
-      <button id="convertBtn">Gerar Audiolivro (MP3)</button>
-
-      <div id="statusBox" class="status hidden">
+      <div id="statusBox" class="status-box hidden">
+        <p id="statusText">Preparando...</p>
         <div class="progress-bar">
           <div id="progressFill" class="progress-fill"></div>
         </div>
-        <p id="statusText">Aguardando...</p>
       </div>
 
-      <div id="resultBox" class="result hidden">
-        <h3>Audiolivro Pronto!</h3>
+      <div id="resultBox" class="result-box hidden">
+        <h3>Audiolivro pronto!</h3>
         <audio id="audioPlayer" controls></audio>
-        <a id="downloadLink" class="download-btn" download="audiolivro.mp3">Baixar Arquivo MP3</a>
+        <a id="downloadBtn" class="btn-download" download="audiolivro.mp3">Baixar Arquivo MP3</a>
       </div>
     </section>
   </main>
