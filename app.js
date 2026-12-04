@@ -1,29 +1,33 @@
-// Configura o worker do PDF.js
+// Configura o Worker do PDF.js
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-const apiKeyInput = document.getElementById("apiKey");
+const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
+
+const authCredentialInput = document.getElementById("authCredential");
 const voiceSelect = document.getElementById("voiceSelect");
-const speakingRateInput = document.getElementById("speakingRate");
-const rateValueSpan = document.getElementById("rateValue");
+const speedRange = document.getElementById("speedRange");
+const speedValue = document.getElementById("speedValue");
 const pdfFileInput = document.getElementById("pdfFile");
-const cleanTextCheck = document.getElementById("cleanTextCheck");
 const convertBtn = document.getElementById("convertBtn");
+
 const statusBox = document.getElementById("statusBox");
-const progressFill = document.getElementById("progressFill");
 const statusText = document.getElementById("statusText");
+const progressFill = document.getElementById("progressFill");
+
 const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
-const downloadLink = document.getElementById("downloadLink");
+const downloadBtn = document.getElementById("downloadBtn");
 
-// Recupera API Key salva no navegador
-apiKeyInput.value = localStorage.getItem("google_tts_api_key") || "";
-apiKeyInput.addEventListener("input", () => {
-  localStorage.setItem("google_tts_api_key", apiKeyInput.value.trim());
+// Recupera credencial salva no navegador do usuário
+authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
+authCredentialInput.addEventListener("input", () => {
+  localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
 });
 
-speakingRateInput.addEventListener("input", () => {
-  rateValueSpan.textContent = `${parseFloat(speakingRateInput.value).toFixed(2)}x`;
+// Atualiza label de velocidade
+speedRange.addEventListener("input", () => {
+  speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
 });
 
 function updateProgress(percent, message) {
@@ -32,85 +36,85 @@ function updateProgress(percent, message) {
   statusText.textContent = message;
 }
 
-// 1. Extrai texto do PDF
+// 1. Extrai texto bruto de todas as páginas do PDF
 async function extractTextFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   let fullText = "";
 
-  for (let i = 1; i <= pdf.numPages; i++) {
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     updateProgress(
-      Math.round((i / pdf.numPages) * 20),
-      `Lendo página ${i} de ${pdf.numPages}...`
+      Math.round((pageNum / pdf.numPages) * 20),
+      `Lendo página ${pageNum} de ${pdf.numPages}...`
     );
-    const page = await pdf.getPage(i);
+    const page = await pdf.getPage(pageNum);
     const textContent = await page.getTextContent();
-    const pageText = textContent.items.map((item) => item.str).join(" ");
-    fullText += pageText + "\n\n";
+    const pageStrings = textContent.items.map((item) => item.str);
+    fullText += pageStrings.join(" ") + "\n\n";
   }
 
   return fullText;
 }
 
-// 2. Limpeza do texto extraído
-function cleanExtractedText(rawText) {
+// 2. Limpeza com Regex para narração fluida
+function cleanText(rawText) {
   return rawText
-    // Junta palavras separadas por hífen no fim da linha (ex: "exem-\nplo" -> "exemplo")
-    .replace(/([a-zA-ZÀ-ÿ])-\s*\n\s*([a-zA-ZÀ-ÿ])/g, "$1$2")
-    // Remove linhas contendo apenas números (números de página isolados)
-    .replace(/^\s*\d+\s*$/gm, "")
-    // Substitui quebras de linha simples dentro de parágrafos por espaço
-    .replace(/([^\n])\n([^\n])/g, "$1 $2")
-    // Normaliza múltiplos espaços e múltiplas quebras de linha
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/-\s*\n\s*/g, "") // Une palavras hifenizadas quebradas entre linhas
+    .replace(/^\s*\d+\s*$/gm, "") // Remove números de página isolados
+    .replace(/\r\n|\r/g, "\n")
+    .replace(/\n{3,}/g, "\n\n") // Normaliza quebras excessivas
+    .replace(/[ \t]{2,}/g, " ") // Remove múltiplos espaços seguidos
     .trim();
 }
 
-// 3. Quebra o texto em blocos de até maxChars sem cortar frases ao meio
+// 3. Divide o texto em blocos de até 4500 caracteres respeitando fim de frases
 function splitTextIntoChunks(text, maxChars = 4500) {
-  const sentences = text.match(/[^.!?]+[.!?]+[\])'"`’”]*|.+/g) || [];
+  const sentences = text.match(/[^.!?]+[.!?]+[\])'"`’”]*|.+/g) || [text];
   const chunks = [];
   let currentChunk = "";
 
   for (const sentence of sentences) {
-    const trimmed = sentence.trim();
-    if (!trimmed) continue;
+    const trimmedSentence = sentence.trim();
+    if (!trimmedSentence) continue;
 
-    // Caso uma única frase exceda o limite máximo
-    if (trimmed.length > maxChars) {
-      if (currentChunk) {
-        chunks.push(currentChunk.trim());
-        currentChunk = "";
-      }
-      for (let i = 0; i < trimmed.length; i += maxChars) {
-        chunks.push(trimmed.slice(i, i + maxChars));
-      }
-      continue;
-    }
-
-    if ((currentChunk + " " + trimmed).length > maxChars) {
-      chunks.push(currentChunk.trim());
-      currentChunk = trimmed;
+    if ((currentChunk + " " + trimmedSentence).length <= maxChars) {
+      currentChunk = currentChunk
+        ? `${currentChunk} ${trimmedSentence}`
+        : trimmedSentence;
     } else {
-      currentChunk += (currentChunk ? " " : "") + trimmed;
+      if (currentChunk) chunks.push(currentChunk);
+
+      if (trimmedSentence.length > maxChars) {
+        for (let i = 0; i < trimmedSentence.length; i += maxChars) {
+          chunks.push(trimmedSentence.slice(i, i + maxChars));
+        }
+        currentChunk = "";
+      } else {
+        currentChunk = trimmedSentence;
+      }
     }
   }
 
-  if (currentChunk.trim()) {
-    chunks.push(currentChunk.trim());
-  }
-
+  if (currentChunk) chunks.push(currentChunk);
   return chunks;
 }
 
-// 4. Chama a API do Google Text-to-Speech para um bloco
-async function synthesizeChunk(text, apiKey, voiceName, speakingRate) {
-  const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(apiKey)}`;
+// 4. Chama o Proxy (código de acesso) ou a API do Google diretamente (chave AIza...)
+async function synthesizeChunk(text, credential, voiceName, speakingRate) {
+  const isDirectGoogleKey = credential.startsWith("AIza");
+
+  const endpoint = isDirectGoogleKey
+    ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(credential)}`
+    : PROXY_URL;
+
+  const headers = { "Content-Type": "application/json" };
+  if (!isDirectGoogleKey) {
+    headers["X-Access-Code"] = credential;
+  }
 
   const response = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       input: { text },
       voice: {
@@ -130,7 +134,6 @@ async function synthesizeChunk(text, apiKey, voiceName, speakingRate) {
   }
 
   const data = await response.json();
-  // Converte Base64 para Uint8Array (bytes brutos do MP3)
   const binaryString = atob(data.audioContent);
   const bytes = new Uint8Array(binaryString.length);
   for (let i = 0; i < binaryString.length; i++) {
@@ -139,13 +142,27 @@ async function synthesizeChunk(text, apiKey, voiceName, speakingRate) {
   return bytes;
 }
 
-// Fluxo principal
+// 5. Concatena os buffers MP3 em um único Blob
+function mergeAudioBuffers(buffers) {
+  const totalLength = buffers.reduce((acc, buf) => acc + buf.length, 0);
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+
+  for (const buf of buffers) {
+    merged.set(buf, offset);
+    offset += buf.length;
+  }
+
+  return new Blob([merged], { type: "audio/mp3" });
+}
+
+// Fluxo Principal
 convertBtn.addEventListener("click", async () => {
-  const apiKey = apiKeyInput.value.trim();
+  const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
 
-  if (!apiKey) {
-    alert("Por favor, insira sua Google Cloud API Key.");
+  if (!credential) {
+    alert("Por favor, insira o Código de Acesso ou sua Google Cloud API Key.");
     return;
   }
   if (!file) {
@@ -157,51 +174,50 @@ convertBtn.addEventListener("click", async () => {
   resultBox.classList.add("hidden");
 
   try {
-    let text = await extractTextFromPDF(file);
+    updateProgress(5, "Iniciando leitura do PDF...");
+    const rawText = await extractTextFromPDF(file);
 
-    if (cleanTextCheck.checked) {
-      updateProgress(22, "Limpando formatação do texto...");
-      text = cleanExtractedText(text);
+    updateProgress(22, "Limpando e formatando o texto...");
+    const cleaned = cleanText(rawText);
+
+    if (!cleaned) {
+      throw new Error("Não foi possível extrair texto legível deste PDF.");
     }
 
-    if (!text) {
-      throw new Error("Nenhum texto selecionável foi encontrado neste PDF.");
-    }
-
-    const chunks = splitTextIntoChunks(text, 4500);
-    const totalChars = text.length;
+    const chunks = splitTextIntoChunks(cleaned, 4500);
     const audioBuffers = [];
 
     for (let i = 0; i < chunks.length; i++) {
-      const progress = 25 + Math.round(((i + 1) / chunks.length) * 75);
+      const progressPercent = 25 + Math.round(((i + 1) / chunks.length) * 70);
       updateProgress(
-        progress,
-        `Sintetizando bloco ${i + 1} de ${chunks.length} (${totalChars.toLocaleString("pt-BR")} caracteres totais)...`
+        progressPercent,
+        `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres totais)...`
       );
 
-      const chunkBytes = await synthesizeChunk(
+      const audioBytes = await synthesizeChunk(
         chunks[i],
-        apiKey,
+        credential,
         voiceSelect.value,
-        speakingRateInput.value
+        speedRange.value
       );
-      audioBuffers.push(chunkBytes);
+      audioBuffers.push(audioBytes);
     }
 
-    // Une todos os blocos MP3 em um único arquivo
-    const finalBlob = new Blob(audioBuffers, { type: "audio/mp3" });
+    updateProgress(98, "Unindo faixas de áudio MP3...");
+    const finalBlob = mergeAudioBuffers(audioBuffers);
     const audioUrl = URL.createObjectURL(finalBlob);
 
-    const outputName = file.name.replace(/\.pdf$/i, "") + ".mp3";
+    const baseName = file.name.replace(/\.pdf$/i, "");
     audioPlayer.src = audioUrl;
-    downloadLink.href = audioUrl;
-    downloadLink.download = outputName;
+    downloadBtn.href = audioUrl;
+    downloadBtn.download = `${baseName}.mp3`;
 
     updateProgress(100, "Conversão concluída com sucesso!");
     resultBox.classList.remove("hidden");
-  } catch (err) {
-    console.error(err);
-    updateProgress(0, `Erro: ${err.message}`);
+  } catch (error) {
+    console.error(error);
+    updateProgress(0, `Erro: ${error.message}`);
+    alert(`Falha na conversão: ${error.message}`);
   } finally {
     convertBtn.disabled = false;
   }
