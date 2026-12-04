@@ -1,3 +1,5 @@
+cd ~/Documents/GitHub/text-to-audiobook
+cat << 'EOF' > app.js
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -83,7 +85,15 @@ function populateVoices() {
   const provider = providerSelect.value || "google";
   const voices = VOICES_BY_PROVIDER[provider] || [];
   voiceSelect.innerHTML = voices
-    .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`) .join("");  if (speedRange) { speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5"; if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) { speedRange.value = speedRange.max; if (speedValue) { speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+    .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`)
+    .join("");
+
+  if (speedRange) {
+    speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
+    if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) {
+      speedRange.value = speedRange.max;
+      if (speedValue) {
+        speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
       }
     }
   }
@@ -138,7 +148,21 @@ if (authCredentialInput) {
 if (speedRange) {
   speedRange.addEventListener("input", () => {
     if (speedValue) {
-      speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`; } updateCostEstimate(); }); }  if (startPageInput) startPageInput.addEventListener("input", updateCostEstimate); if (endPageInput) endPageInput.addEventListener("input", updateCostEstimate); if (genreSelect) genreSelect.addEventListener("change", updateCostEstimate); if (pronunciationBox) pronunciationBox.addEventListener("input", updateCostEstimate);  function updateProgress(percent, message) { if (!statusBox \vert{}\vert{} !progressFill \vert{}\vert{} !statusText) return; statusBox.classList.remove("hidden"); progressFill.style.width = `${percent}%`;
+      speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
+    }
+    updateCostEstimate();
+  });
+}
+
+if (startPageInput) startPageInput.addEventListener("input", updateCostEstimate);
+if (endPageInput) endPageInput.addEventListener("input", updateCostEstimate);
+if (genreSelect) genreSelect.addEventListener("change", updateCostEstimate);
+if (pronunciationBox) pronunciationBox.addEventListener("input", updateCostEstimate);
+
+function updateProgress(percent, message) {
+  if (!statusBox || !progressFill || !statusText) return;
+  statusBox.classList.remove("hidden");
+  progressFill.style.width = `${percent}%`;
   statusText.textContent = message;
 }
 
@@ -155,7 +179,7 @@ async function extractFromPDF(file) {
   for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
     updateProgress(
       Math.round((pageNum / pdf.numPages) * 20),
-      `Lendo página ${pageNum} de${pdf.numPages}...`
+      `Lendo página ${pageNum} de ${pdf.numPages}...`
     );
     const page = await pdf.getPage(pageNum);
     const textContent = await page.getTextContent();
@@ -254,7 +278,7 @@ async function extractFromEPUB(file) {
   for (let i = 0; i < spineRefs.length; i++) {
     updateProgress(
       10 + Math.round(((i + 1) / Math.max(1, spineRefs.length)) * 12),
-      `Lendo capítulo ${i + 1} de${spineRefs.length} do EPUB...`
+      `Lendo capítulo ${i + 1} de ${spineRefs.length} do EPUB...`
     );
     const chapterHtml = await zip.file(spineRefs[i])?.async("string");
     if (!chapterHtml) continue;
@@ -478,7 +502,12 @@ function updateCostEstimate() {
   const totalMinutes = Math.max(1, Math.round(charCount / 900 / speed));
   const hours = Math.floor(totalMinutes / 60);
   const mins = totalMinutes % 60;
-  const durationLabel = hours > 0 ? `${hours}h${mins}min` : `${mins}min`;  const unitLabel = selectedSlice.length === 1 ? currentUnitNoun.singular : currentUnitNoun.plural;  estimateSummary.textContent = `${selectedSlice.length} ${unitLabel} (${charCount.toLocaleString("pt-BR")} caracteres) • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
+  const durationLabel = hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
+
+  const unitLabel =
+    selectedSlice.length === 1 ? currentUnitNoun.singular : currentUnitNoun.plural;
+
+  estimateSummary.textContent = `${selectedSlice.length} ${unitLabel} (${charCount.toLocaleString("pt-BR")} caracteres) • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
 
   estimateList.innerHTML = COST_TIERS.map((tier) => {
     const charsToBill = tier.fixedChars || charCount;
@@ -486,7 +515,7 @@ function updateCostEstimate() {
     const brlFormatted = formatCurrencyBRL(usdCost);
 
     return `<li>
-      <strong>${tier.label}:</strong>${brlFormatted} <span class="estimate-usd">(US$ ${usdCost.toFixed(3)})</span>
+      <strong>${tier.label}:</strong> ${brlFormatted} <span class="estimate-usd">(US$ ${usdCost.toFixed(3)})</span>
       <br><span class="estimate-free">${tier.freeInfo}</span>
     </li>`;
   }).join("");
@@ -847,4 +876,24 @@ if (convertBtn) {
       const selectedOption = voiceSelect?.options?.[voiceSelect.selectedIndex];
       const voiceTag = selectedOption?.dataset?.filetag || (voiceSelect?.value || "Voz").replace(/[^a-zA-Z0-9_-]/g, "_");
       const speedVal = (parseFloat(speedRange?.value) || 1.0).toFixed(2);
-      const speedSuffix = speedVal
+      const speedSuffix = speedVal !== "1.00" ? `_${speedVal}x` : "";
+
+      if (audioPlayer) audioPlayer.src = audioUrl;
+      if (downloadBtn) {
+        downloadBtn.href = audioUrl;
+        downloadBtn.download = `${baseName}_${voiceTag}${speedSuffix}.mp3`;
+      }
+
+      updateProgress(100, "Conversão concluída com sucesso!");
+      if (resultBox) resultBox.classList.remove("hidden");
+    } catch (error) {
+      console.error(error);
+      updateProgress(0, `Erro: ${error.message}`);
+      alert(`Falha na conversão: ${error.message}`);
+    } finally {
+      convertBtn.disabled = false;
+    }
+  });
+}
+EOF
+node --check app.js && git add app.js && git commit -m "fix: restore complete app.js syntax and audio conversion handler" && git push origin main
