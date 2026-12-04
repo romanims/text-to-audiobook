@@ -1,4 +1,3 @@
-// Configura o Worker do PDF.js
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
@@ -9,8 +8,13 @@ const voiceSelect = document.getElementById("voiceSelect");
 const speedRange = document.getElementById("speedRange");
 const speedValue = document.getElementById("speedValue");
 const pdfFileInput = document.getElementById("pdfFile");
-const convertBtn = document.getElementById("convertBtn");
 
+const analyzeBtn = document.getElementById("analyzeBtn");
+const aiPanel = document.getElementById("aiPanel");
+const detectedBookInfo = document.getElementById("detectedBookInfo");
+const pronunciationBox = document.getElementById("pronunciationBox");
+
+const convertBtn = document.getElementById("convertBtn");
 const statusBox = document.getElementById("statusBox");
 const statusText = document.getElementById("statusText");
 const progressFill = document.getElementById("progressFill");
@@ -19,13 +23,11 @@ const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
-// Recupera credencial salva no navegador do usuário
 authCredentialInput.value = localStorage.getItem("tts_auth_credential") || "";
 authCredentialInput.addEventListener("input", () => {
   localStorage.setItem("tts_auth_credential", authCredentialInput.value.trim());
 });
 
-// Atualiza label de velocidade
 speedRange.addEventListener("input", () => {
   speedValue.textContent = `${parseFloat(speedRange.value).toFixed(2)}x`;
 });
@@ -36,17 +38,20 @@ function updateProgress(percent, message) {
   statusText.textContent = message;
 }
 
-// 1. Extrai texto bruto de todas as páginas do PDF
-async function extractTextFromPDF(file) {
+// Extrai texto do PDF (permite limitar páginas para amostra rápida da IA)
+async function extractTextFromPDF(file, maxPages = null) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const totalPages = maxPages ? Math.min(pdf.numPages, maxPages) : pdf.numPages;
   let fullText = "";
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    updateProgress(
-      Math.round((pageNum / pdf.numPages) * 20),
-      `Lendo página ${pageNum} de ${pdf.numPages}...`
-    );
+  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+    if (!maxPages) {
+      updateProgress(
+        Math.round((pageNum / totalPages) * 20),
+        `Lendo página ${pageNum} de ${totalPages}...`
+      );
+    }
     const page = await pdf.getPage(pageNum);
     const textContent = await page.getTextContent();
     const pageStrings = textContent.items.map((item) => item.str);
@@ -56,18 +61,71 @@ async function extractTextFromPDF(file) {
   return fullText;
 }
 
-// 2. Limpeza com Regex para narração fluida
-function cleanText(rawText) {
-  return rawText
-    .replace(/-\s*\n\s*/g, "") // Une palavras hifenizadas quebradas entre linhas
-    .replace(/^\s*\d+\s*$/gm, "") // Remove números de página isolados
-    .replace(/\r\n|\r/g, "\n")
-    .replace(/\n{3,}/g, "\n\n") // Normaliza quebras excessivas
-    .replace(/[ \t]{2,}/g, " ") // Remove múltiplos espaços seguidos
-    .trim();
+// Converte o texto do textarea ("Original = Fonetica") em objeto
+function parsePronunciationDictionary() {
+  const dict = {};
+  const lines = pronunciationBox.value.split("\n");
+  for (const line of lines) {
+    const parts = line.split("=");
+    if (parts.length === 2) {
+      const original = parts[0].trim();
+      const phonetic = parts[1].trim();
+      if (original && phonetic) {
+        dict[original] = phonetic;
+      }
+    }
+  }
+  return dict;
 }
 
-// 3. Divide o texto em blocos de até 4500 caracteres respeitando fim de frases
+// Escapa caracteres especiais para uso seguro em Regex
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+// Limpeza profunda: corrige ligaduras ("princk i pios"), hífens, ruídos de PDF,
+// consoantes duplas ("Raffaela") e aplica o dicionário gerado pelo Gemini
+function cleanText(rawText, customDict = {}) {
+  let text = rawText
+    // 1. Decompõe ligaduras tipográficas de PDF (ﬁ, ﬂ, ﬀ, ﬃ, ﬄ, etc.)
+    .normalize("NFKC")
+    .replace(/\uFB00/g, "ff")
+    .replace(/\uFB01/g, "fi")
+    .replace(/\uFB02/g, "fl")
+    .replace(/\uFB03/g, "ffi")
+    .replace(/\uFB04/g, "ffl")
+    // 2. Remove caracteres de controle invisíveis e replacement char ()
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFD]/g, "")
+    // 3. Normaliza aspas tipográficas, travessões e reticências
+    .replace(/[“”«»]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/[—–]/g, " - ")
+    .replace(/…/g, "...")
+    // 4. Remove símbolos decorativos isolados (asteriscos de cena, bullets, etc.)
+    .replace(/[*•▪◦■□◆◇★☆]+/g, " ")
+    // 5. Une palavras quebradas por hífen no fim da linha
+    .replace(/([a-zA-ZÀ-ÿ])-\s*\n\s*([a-zA-ZÀ-ÿ])/g, "$1$2")
+    // 6. Remove números de página isolados e URLs longas
+    .replace(/^\s*\d+\s*$/gm, "")
+    .replace(/https?:\/\/\S+/gi, "")
+    .replace(/\r\n|\r/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .replace(/[ \t]{2,}/g, " ");
+
+  // 7. Aplica o dicionário fonético do Gemini / usuário (antes da regra de consoantes duplas)
+  const sortedKeys = Object.keys(customDict).sort((a, b) => b.length - a.length);
+  for (const original of sortedKeys) {
+    const regex = new RegExp(`\\b${escapeRegExp(original)}\\b`, "gi");
+    text = text.replace(regex, customDict[original]);
+  }
+
+  // 8. Reduz consoantes duplas não nativas do PT-BR (mantendo rr, ss e cc)
+  // Evita que o TTS soletrar nomes como "Raffaella" -> "R-a-f-f-a-e-l-l-a"
+  text = text.replace(/([bdfghjklmnpqtvwxz])\1+/gi, "$1");
+
+  return text.trim();
+}
+
 function splitTextIntoChunks(text, maxChars = 4500) {
   const sentences = text.match(/[^.!?]+[.!?]+[\])'"`’”]*|.+/g) || [text];
   const chunks = [];
@@ -99,7 +157,67 @@ function splitTextIntoChunks(text, maxChars = 4500) {
   return chunks;
 }
 
-// 4. Chama o Proxy (código de acesso) ou a API do Google diretamente (chave AIza...)
+// ETAPA 1: Analisa obra e busca pronúncias via Gemini + Google Search
+analyzeBtn.addEventListener("click", async () => {
+  const credential = authCredentialInput.value.trim();
+  const file = pdfFileInput.files[0];
+
+  if (!credential) {
+    alert("Por favor, insira o Código de Acesso primeiro.");
+    return;
+  }
+  if (!file) {
+    alert("Por favor, selecione um arquivo PDF.");
+    return;
+  }
+
+  analyzeBtn.disabled = true;
+  analyzeBtn.textContent = "Analisando obra com Gemini...";
+
+  try {
+    updateProgress(15, "Extraindo amostra das primeiras páginas...");
+    const sampleRaw = await extractTextFromPDF(file, 4);
+    const sampleClean = sampleRaw.normalize("NFKC").replace(/\s+/g, " ").trim();
+
+    updateProgress(55, "Identificando obra e mapeando pronúncias no Google...");
+    const response = await fetch(PROXY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": credential,
+      },
+      body: JSON.stringify({
+        action: "analyze",
+        fileName: file.name,
+        sampleText: sampleClean.slice(0, 4000),
+      }),
+    });
+
+    if (!response.ok) {
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error?.message || `Erro HTTP ${response.status}`);
+    }
+
+    const analysis = await response.json();
+    detectedBookInfo.textContent = `Obra detectada: ${analysis.obra || file.name} (${analysis.genero || "prosa"})`;
+
+    const entries = Object.entries(analysis.pronuncias || {});
+    pronunciationBox.value = entries
+      .map(([orig, fon]) => `${orig} = ${fon}`)
+      .join("\n");
+
+    aiPanel.classList.remove("hidden");
+    updateProgress(100, `Análise concluída! ${entries.length} termos mapeados.`);
+  } catch (error) {
+    console.error(error);
+    updateProgress(0, `Erro na análise: ${error.message}`);
+    alert(`Não foi possível analisar com IA: ${error.message}`);
+  } finally {
+    analyzeBtn.disabled = false;
+    analyzeBtn.textContent = "1. Analisar Obra e Pronúncias (IA)";
+  }
+});
+
 async function synthesizeChunk(text, credential, voiceName, speakingRate) {
   const isDirectGoogleKey = credential.startsWith("AIza");
 
@@ -112,20 +230,26 @@ async function synthesizeChunk(text, credential, voiceName, speakingRate) {
     headers["X-Access-Code"] = credential;
   }
 
+  const ttsPayload = {
+    input: { text },
+    voice: {
+      languageCode: "pt-BR",
+      name: voiceName,
+    },
+    audioConfig: {
+      audioEncoding: "MP3",
+      speakingRate: parseFloat(speakingRate),
+    },
+  };
+
+  const body = isDirectGoogleKey
+    ? ttsPayload
+    : { action: "synthesize", payload: ttsPayload };
+
   const response = await fetch(endpoint, {
     method: "POST",
     headers,
-    body: JSON.stringify({
-      input: { text },
-      voice: {
-        languageCode: "pt-BR",
-        name: voiceName,
-      },
-      audioConfig: {
-        audioEncoding: "MP3",
-        speakingRate: parseFloat(speakingRate),
-      },
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok) {
@@ -142,7 +266,6 @@ async function synthesizeChunk(text, credential, voiceName, speakingRate) {
   return bytes;
 }
 
-// 5. Concatena os buffers MP3 em um único Blob
 function mergeAudioBuffers(buffers) {
   const totalLength = buffers.reduce((acc, buf) => acc + buf.length, 0);
   const merged = new Uint8Array(totalLength);
@@ -156,7 +279,7 @@ function mergeAudioBuffers(buffers) {
   return new Blob([merged], { type: "audio/mp3" });
 }
 
-// Fluxo Principal
+// ETAPA 2: Gera o audiolivro aplicando todas as limpezas e pronúncias
 convertBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
@@ -174,11 +297,12 @@ convertBtn.addEventListener("click", async () => {
   resultBox.classList.add("hidden");
 
   try {
-    updateProgress(5, "Iniciando leitura do PDF...");
+    updateProgress(5, "Iniciando leitura completa do PDF...");
     const rawText = await extractTextFromPDF(file);
 
-    updateProgress(22, "Limpando e formatando o texto...");
-    const cleaned = cleanText(rawText);
+    updateProgress(22, "Limpando caracteres e aplicando dicionário fonético...");
+    const customDict = parsePronunciationDictionary();
+    const cleaned = cleanText(rawText, customDict);
 
     if (!cleaned) {
       throw new Error("Não foi possível extrair texto legível deste PDF.");
@@ -191,7 +315,7 @@ convertBtn.addEventListener("click", async () => {
       const progressPercent = 25 + Math.round(((i + 1) / chunks.length) * 70);
       updateProgress(
         progressPercent,
-        `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres totais)...`
+        `Sintetizando bloco ${i + 1} de ${chunks.length} (${cleaned.length.toLocaleString("pt-BR")} caracteres)...`
       );
 
       const audioBytes = await synthesizeChunk(
