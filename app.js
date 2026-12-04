@@ -119,9 +119,10 @@ const VOICES_BY_PROVIDER = {
     { id: "XB0fDUnXU5powFXDhCwa", label: "Charlotte (Feminina - Literária)", fileTag: "ElevenLabs_Charlotte" },
   ],
   kokoro: [
-    { id: "pf_dora", label: "Dora (Feminina PT-BR — Local Grátis)", fileTag: "Kokoro_Dora" },
-    { id: "pm_alex", label: "Alex (Masculina PT-BR — Local Grátis)", fileTag: "Kokoro_Alex" },
-    { id: "pm_santa", label: "Santa (Masculina Grave PT-BR — Local Grátis)", fileTag: "Kokoro_Santa" },
+    { id: "af_heart", label: "Heart (Feminina — Kokoro Local Grátis)", fileTag: "Kokoro_Heart" },
+    { id: "af_sarah", label: "Sarah (Feminina Suave — Kokoro Local Grátis)", fileTag: "Kokoro_Sarah" },
+    { id: "am_michael", label: "Michael (Masculina — Kokoro Local Grátis)", fileTag: "Kokoro_Michael" },
+    { id: "am_santa", label: "Santa (Masculina Grave — Kokoro Local Grátis)", fileTag: "Kokoro_Santa" },
   ],
 };
 
@@ -771,7 +772,7 @@ async function getKokoroTTS() {
 async function synthesizeChunkKokoro(text, voiceId, speakingRate) {
   const tts = await getKokoroTTS();
   const audio = await tts.generate(text, {
-    voice: voiceId || "pf_dora",
+    voice: voiceId || "af_heart",
     speed: parseFloat(speakingRate) || 1.0,
   });
   return {
@@ -990,7 +991,7 @@ if (convertBtn) {
         if (provider === "kokoro") {
           const pcmChunk = await synthesizeChunkKokoro(
             chunks[i],
-            voiceSelect?.value || "pf_dora",
+            voiceSelect?.value || "af_heart",
             speedRange?.value || "1.0"
           );
           audioBuffers.push(pcmChunk);
