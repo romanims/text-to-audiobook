@@ -10,6 +10,10 @@ const speedRange = document.getElementById("speedRange");
 const speedValue = document.getElementById("speedValue");
 const pdfFileInput = document.getElementById("pdfFile");
 
+const pageRangeRow = document.getElementById("pageRangeRow");
+const startPageInput = document.getElementById("startPageInput");
+const endPageInput = document.getElementById("endPageInput");
+
 const estimateBox = document.getElementById("estimateBox");
 const estimateSummary = document.getElementById("estimateSummary");
 const estimateList = document.getElementById("estimateList");
@@ -17,6 +21,7 @@ const estimateList = document.getElementById("estimateList");
 const analyzeBtn = document.getElementById("analyzeBtn");
 const aiPanel = document.getElementById("aiPanel");
 const detectedBookInfo = document.getElementById("detectedBookInfo");
+const genreSelect = document.getElementById("genreSelect");
 const pronunciationBox = document.getElementById("pronunciationBox");
 
 const convertBtn = document.getElementById("convertBtn");
@@ -28,7 +33,8 @@ const resultBox = document.getElementById("resultBox");
 const audioPlayer = document.getElementById("audioPlayer");
 const downloadBtn = document.getElementById("downloadBtn");
 
-let cachedExtractedText = "";
+// Guarda array de strings (1 item por página) para permitir cortes instantâneos sem reler o PDF
+let cachedPages = [];
 
 const VOICES_BY_PROVIDER = {
   google: [
@@ -54,7 +60,6 @@ function populateVoices() {
     .map((v) => `<option value="${v.id}" data-filetag="${v.fileTag}">${v.label}</option>`)
     .join("");
 
-  // ElevenLabs aceita velocidade entre 0.7x e 1.2x; Google aceita até 1.5x
   speedRange.max = provider === "elevenlabs" ? "1.2" : "1.5";
   if (parseFloat(speedRange.value) > parseFloat(speedRange.max)) {
     speedRange.value = speedRange.max;
@@ -75,7 +80,7 @@ const COST_TIERS = [
   {
     id: "gemini",
     label: "Análise de Obra e Pronúncias (Gemini Flash)",
-    fixedChars: 4000,
+    fixedChars: 12000,
     usdPerMillion: 0.30,
     freeInfo: "Grátis na cota diária do AI Studio",
   },
@@ -109,6 +114,9 @@ speedRange.addEventListener("input", () => {
   updateCostEstimate();
 });
 
+startPageInput.addEventListener("input", updateCostEstimate);
+endPageInput.addEventListener("input", updateCostEstimate);
+genreSelect.addEventListener("change", updateCostEstimate);
 pronunciationBox.addEventListener("input", updateCostEstimate);
 
 function updateProgress(percent, message) {
@@ -117,26 +125,90 @@ function updateProgress(percent, message) {
   statusText.textContent = message;
 }
 
-async function extractTextFromPDF(file, maxPages = null) {
+// Extrai cada página preservando quebras de linha visuais para detectar cabeçalhos/rodapés
+async function extractPagesFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  const totalPages = maxPages ? Math.min(pdf.numPages, maxPages) : pdf.numPages;
-  let fullText = "";
+  const pages = [];
 
-  for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
-    if (!maxPages) {
-      updateProgress(
-        Math.round((pageNum / totalPages) * 20),
-        `Lendo página ${pageNum} de ${totalPages}...`
-      );
-    }
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    updateProgress(
+      Math.round((pageNum / pdf.numPages) * 20),
+      `Lendo página ${pageNum} de ${pdf.numPages}...`
+    );
     const page = await pdf.getPage(pageNum);
     const textContent = await page.getTextContent();
-    const pageStrings = textContent.items.map((item) => item.str);
-    fullText += pageStrings.join(" ") + "\n\n";
+
+    let lastY = null;
+    let pageText = "";
+    for (const item of textContent.items) {
+      const currentY = item.transform ? item.transform[5] : null;
+      if (lastY !== null && currentY !== null && Math.abs(currentY - lastY) > 6) {
+        pageText += "\n";
+      } else if (pageText && !pageText.endsWith(" ") && !pageText.endsWith("\n")) {
+        pageText += " ";
+      }
+      pageText += item.str;
+      lastY = currentY;
+    }
+    pages.push(pageText.trim());
   }
 
-  return fullText;
+  return pages;
+}
+
+// Remove cabeçalhos e rodapés repetitivos (running headers/footers) entre as páginas selecionadas
+function stripRunningHeadersAndFooters(pagesSlice) {
+  if (pagesSlice.length < 4) return pagesSlice.join("\n\n");
+
+  const firstLineCounts = {};
+  const lastLineCounts = {};
+
+  const splitPages = pagesSlice.map((p) =>
+    p.split("\n").map((l) => l.trim()).filter(Boolean)
+  );
+
+  for (const lines of splitPages) {
+    if (lines.length < 3) continue;
+    const firstNorm = lines[0].replace(/\d+/g, "").trim().toLowerCase();
+    const lastNorm = lines[lines.length - 1].replace(/\d+/g, "").trim().toLowerCase();
+
+    if (firstNorm.length >= 3 && firstNorm.length <= 80) {
+      firstLineCounts[firstNorm] = (firstLineCounts[firstNorm] || 0) + 1;
+    }
+    if (lastNorm.length >= 3 && lastNorm.length <= 80) {
+      lastLineCounts[lastNorm] = (lastLineCounts[lastNorm] || 0) + 1;
+    }
+  }
+
+  const threshold = Math.max(2, Math.floor(pagesSlice.length * 0.3));
+
+  const cleanedPages = splitPages.map((lines) => {
+    if (lines.length < 3) return lines.join("\n");
+    const copy = [...lines];
+
+    const firstNorm = copy[0].replace(/\d+/g, "").trim().toLowerCase();
+    if (firstLineCounts[firstNorm] >= threshold) {
+      copy.shift();
+    }
+
+    const lastNorm = copy[copy.length - 1].replace(/\d+/g, "").trim().toLowerCase();
+    if (lastLineCounts[lastNorm] >= threshold) {
+      copy.pop();
+    }
+
+    return copy.join("\n");
+  });
+
+  return cleanedPages.join("\n\n");
+}
+
+function getSelectedPagesSlice() {
+  if (!cachedPages.length) return [];
+  const total = cachedPages.length;
+  const start = Math.max(1, Math.min(total, parseInt(startPageInput.value, 10) || 1));
+  const end = Math.max(start, Math.min(total, parseInt(endPageInput.value, 10) || total));
+  return cachedPages.slice(start - 1, end);
 }
 
 function parsePronunciationDictionary() {
@@ -159,7 +231,8 @@ function escapeRegExp(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function cleanText(rawText, customDict = {}) {
+// Limpeza profunda + adaptação prosódica por gênero
+function cleanText(rawText, customDict = {}, genre = "prosa") {
   let text = rawText
     .normalize("NFKC")
     .replace(/\uFB00/g, "ff")
@@ -173,12 +246,33 @@ function cleanText(rawText, customDict = {}) {
     .replace(/[—–]/g, " - ")
     .replace(/…/g, "...")
     .replace(/[*•▪◦■□◆◇★☆]+/g, " ")
+    // Une palavras quebradas por hífen no fim da linha
     .replace(/([a-zA-ZÀ-ÿ])-\s*\n\s*([a-zA-ZÀ-ÿ])/g, "$1$2")
+    // Remove números de página isolados e URLs longas
     .replace(/^\s*\d+\s*$/gm, "")
     .replace(/https?:\/\/\S+/gi, "")
-    .replace(/\r\n|\r/g, "\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .replace(/[ \t]{2,}/g, " ");
+    .replace(/\r\n|\r/g, "\n");
+
+  // Adaptação prosódica conforme gênero textual
+  if (genre === "poesia") {
+    // Preserva quebras de verso como pausas curtas e estrofes como pausas longas
+    text = text
+      .replace(/\n{2,}/g, " ... \n\n")
+      .replace(/([^\n.!?:;])\n([^\n])/g, "$1, $2");
+  } else if (genre === "tecnico") {
+    // Limpa marcações de alternativas/tópicos soltos e cria pausas entre blocos
+    text = text
+      .replace(/^\s*[a-eA-E]\)\s+/gm, ". ")
+      .replace(/\n{2,}/g, ". \n\n")
+      .replace(/([^\n.!?:;])\n([^\n])/g, "$1 $2");
+  } else {
+    // Prosa: une quebras de linha internas de um mesmo parágrafo para leitura fluida
+    text = text
+      .replace(/\n{2,}/g, "\n\n")
+      .replace(/([^\n.!?:;—-])\n([^\n])/g, "$1 $2");
+  }
+
+  text = text.replace(/[ \t]{2,}/g, " ");
 
   const sortedKeys = Object.keys(customDict).sort((a, b) => b.length - a.length);
   for (const original of sortedKeys) {
@@ -198,9 +292,16 @@ function formatCurrencyBRL(usdValue) {
 }
 
 function updateCostEstimate() {
-  if (!cachedExtractedText) return;
+  if (!cachedPages.length) return;
 
-  const cleaned = cleanText(cachedExtractedText, parsePronunciationDictionary());
+  const selectedSlice = getSelectedPagesSlice();
+  const mergedWithoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
+  const cleaned = cleanText(
+    mergedWithoutHeaders,
+    parsePronunciationDictionary(),
+    genreSelect.value
+  );
+
   const charCount = cleaned.length;
   const speed = parseFloat(speedRange.value) || 1.0;
 
@@ -209,7 +310,7 @@ function updateCostEstimate() {
   const mins = totalMinutes % 60;
   const durationLabel = hours > 0 ? `${hours}h ${mins}min` : `${mins}min`;
 
-  estimateSummary.textContent = `📊 ${charCount.toLocaleString("pt-BR")} caracteres • Duração estimada: ~${durationLabel} (${speed.toFixed(2)}x)`;
+  estimateSummary.textContent = `📊 ${selectedSlice.length} pág. selecionadas (${charCount.toLocaleString("pt-BR")} caracteres) • Duração: ~${durationLabel} (${speed.toFixed(2)}x)`;
 
   estimateList.innerHTML = COST_TIERS.map((tier) => {
     const charsToBill = tier.fixedChars || charCount;
@@ -227,9 +328,10 @@ function updateCostEstimate() {
 
 pdfFileInput.addEventListener("change", async () => {
   const file = pdfFileInput.files[0];
-  cachedExtractedText = "";
+  cachedPages = [];
 
   if (!file) {
+    pageRangeRow.classList.add("hidden");
     estimateBox.classList.add("hidden");
     return;
   }
@@ -238,8 +340,15 @@ pdfFileInput.addEventListener("change", async () => {
   resultBox.classList.add("hidden");
 
   try {
-    updateProgress(10, "Lendo PDF e calculando estimativa de custos...");
-    cachedExtractedText = await extractTextFromPDF(file);
+    updateProgress(10, "Mapeando páginas e calculando estimativa...");
+    cachedPages = await extractPagesFromPDF(file);
+
+    startPageInput.value = 1;
+    startPageInput.max = cachedPages.length;
+    endPageInput.value = cachedPages.length;
+    endPageInput.max = cachedPages.length;
+    pageRangeRow.classList.remove("hidden");
+
     statusBox.classList.add("hidden");
     updateCostEstimate();
   } catch (error) {
@@ -279,6 +388,7 @@ function splitTextIntoChunks(text, maxChars = 4500) {
   return chunks;
 }
 
+// ETAPA 1: Analisa obra, detecta página inicial útil, gênero e pronúncias via Gemini
 analyzeBtn.addEventListener("click", async () => {
   const credential = authCredentialInput.value.trim();
   const file = pdfFileInput.files[0];
@@ -296,11 +406,19 @@ analyzeBtn.addEventListener("click", async () => {
   analyzeBtn.textContent = "Analisando obra com Gemini...";
 
   try {
-    updateProgress(15, "Extraindo amostra das primeiras páginas...");
-    const sampleRaw = cachedExtractedText || (await extractTextFromPDF(file, 4));
-    const sampleClean = sampleRaw.normalize("NFKC").replace(/\s+/g, " ").trim();
+    updateProgress(15, "Preparando amostra numerada das primeiras páginas...");
+    if (!cachedPages.length) {
+      cachedPages = await extractPagesFromPDF(file);
+    }
 
-    updateProgress(55, "Identificando obra e mapeando pronúncias no Google...");
+    const previewPages = cachedPages
+      .slice(0, 15)
+      .map((content, idx) => `[PÁGINA ${idx + 1}]\n${content}`)
+      .join("\n\n");
+
+    const sampleClean = previewPages.normalize("NFKC").trim();
+
+    updateProgress(55, "Identificando obra, página inicial e pronúncias no Google...");
     const response = await fetch(PROXY_URL, {
       method: "POST",
       headers: {
@@ -310,7 +428,7 @@ analyzeBtn.addEventListener("click", async () => {
       body: JSON.stringify({
         action: "analyze",
         fileName: file.name,
-        sampleText: sampleClean.slice(0, 4000),
+        sampleText: sampleClean.slice(0, 12000),
       }),
     });
 
@@ -320,7 +438,23 @@ analyzeBtn.addEventListener("click", async () => {
     }
 
     const analysis = await response.json();
-    detectedBookInfo.textContent = `Obra detectada: ${analysis.obra || file.name} (${analysis.genero || "prosa"})`;
+
+    // Atualiza página inicial se o Gemini encontrou pré-textuais
+    if (
+      analysis.paginaInicio &&
+      Number.isInteger(analysis.paginaInicio) &&
+      analysis.paginaInicio >= 1 &&
+      analysis.paginaInicio <= cachedPages.length
+    ) {
+      startPageInput.value = analysis.paginaInicio;
+    }
+
+    // Atualiza gênero prosódico
+    if (["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
+      genreSelect.value = analysis.genero;
+    }
+
+    detectedBookInfo.textContent = `Obra: ${analysis.obra || file.name} • Início sugerido: pág. ${startPageInput.value}`;
 
     const entries = Object.entries(analysis.pronuncias || {});
     pronunciationBox.value = entries
@@ -329,18 +463,17 @@ analyzeBtn.addEventListener("click", async () => {
 
     aiPanel.classList.remove("hidden");
     updateCostEstimate();
-    updateProgress(100, `Análise concluída! ${entries.length} termos mapeados.`);
+    updateProgress(100, `Análise concluída! Início na pág. ${startPageInput.value} e ${entries.length} termos mapeados.`);
   } catch (error) {
     console.error(error);
     updateProgress(0, `Erro na análise: ${error.message}`);
     alert(`Não foi possível analisar com IA: ${error.message}`);
   } finally {
     analyzeBtn.disabled = false;
-    analyzeBtn.textContent = "1. Analisar Obra e Pronúncias (IA)";
+    analyzeBtn.textContent = "1. Analisar Obra, Páginas e Pronúncias (IA)";
   }
 });
 
-// Síntese unificada: suporta Google Cloud TTS e ElevenLabs (via Proxy ou API Key direta)
 async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
   if (provider === "elevenlabs") {
     const isDirectElevenLabsKey = credential.startsWith("sk_");
@@ -376,7 +509,6 @@ async function synthesizeChunk(text, credential, provider, voiceId, speakingRate
       return new Uint8Array(arrayBuffer);
     }
 
-    // Via Cloudflare Worker (usando ACCESS_CODE)
     const response = await fetch(PROXY_URL, {
       method: "POST",
       headers: {
@@ -405,7 +537,6 @@ async function synthesizeChunk(text, credential, provider, voiceId, speakingRate
     return bytes;
   }
 
-  // Provedor Google Cloud TTS
   const isDirectGoogleKey = credential.startsWith("AIza");
   const endpoint = isDirectGoogleKey
     ? `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(credential)}`
@@ -483,18 +614,22 @@ convertBtn.addEventListener("click", async () => {
   resultBox.classList.add("hidden");
 
   try {
-    updateProgress(5, "Preparando texto do PDF...");
-    const rawText = cachedExtractedText || (await extractTextFromPDF(file));
-
-    updateProgress(22, "Limpando caracteres e aplicando dicionário fonético...");
-    const customDict = parsePronunciationDictionary();
-    const cleaned = cleanText(rawText, customDict);
-
-    if (!cleaned) {
-      throw new Error("Não foi possível extrair texto legível deste PDF.");
+    updateProgress(5, "Extraindo intervalo de páginas selecionado...");
+    if (!cachedPages.length) {
+      cachedPages = await extractPagesFromPDF(file);
     }
 
-    // ElevenLabs usa blocos menores (2.500 chars) para maior estabilidade
+    const selectedSlice = getSelectedPagesSlice();
+    const withoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
+
+    updateProgress(22, "Limpando caracteres, ajustando prosódia e aplicando pronúncias...");
+    const customDict = parsePronunciationDictionary();
+    const cleaned = cleanText(withoutHeaders, customDict, genreSelect.value);
+
+    if (!cleaned) {
+      throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
+    }
+
     const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
     const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
     const audioBuffers = [];
