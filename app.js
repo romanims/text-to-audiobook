@@ -663,7 +663,26 @@ if (pdfFileInput) {
   });
 }
 
-function splitTextIntoChunks(text, maxChars = 4500) {
+function getUtf8ByteLength(str) {
+  return new TextEncoder().encode(str).length;
+}
+
+function splitByMaxBytes(str, maxBytes) {
+  const parts = [];
+  let current = "";
+  for (const char of str) {
+    if (getUtf8ByteLength(current + char) > maxBytes) {
+      if (current) parts.push(current.trim());
+      current = char;
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+
+function splitTextIntoChunks(text, maxBytes = 2200) {
   const sentences = text.match(/[^.!?]+[.!?]+[\])'"`]*|.+/g) || [text];
   const chunks = [];
   let currentChunk = "";
@@ -672,17 +691,15 @@ function splitTextIntoChunks(text, maxChars = 4500) {
     const trimmedSentence = sentence.trim();
     if (!trimmedSentence) continue;
 
-    if ((currentChunk + " " + trimmedSentence).length <= maxChars) {
-      currentChunk = currentChunk
-        ? `${currentChunk} ${trimmedSentence}`
-        : trimmedSentence;
+    const candidate = currentChunk ? `${currentChunk} ${trimmedSentence}` : trimmedSentence;
+
+    if (getUtf8ByteLength(candidate) <= maxBytes) {
+      currentChunk = candidate;
     } else {
       if (currentChunk) chunks.push(currentChunk);
 
-      if (trimmedSentence.length > maxChars) {
-        for (let i = 0; i < trimmedSentence.length; i += maxChars) {
-          chunks.push(trimmedSentence.slice(i, i + maxChars));
-        }
+      if (getUtf8ByteLength(trimmedSentence) > maxBytes) {
+        chunks.push(...splitByMaxBytes(trimmedSentence, maxBytes));
         currentChunk = "";
       } else {
         currentChunk = trimmedSentence;
@@ -692,6 +709,36 @@ function splitTextIntoChunks(text, maxChars = 4500) {
 
   if (currentChunk) chunks.push(currentChunk);
   return chunks;
+}
+
+async function fetchWithRetry(url, options, retries = 2) {
+  let lastError;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetch(url, options);
+      if (res.ok) return res;
+
+      const errData = await res.json().catch(() => ({}));
+      const message = errData.error?.message || `Erro HTTP ${res.status}`;
+      lastError = new Error(message);
+
+      const isTimeout =
+        res.status === 504 ||
+        res.status === 408 ||
+        /DEADLINE_EXCEEDED|timed out/i.test(message);
+
+      if (!isTimeout || attempt === retries) {
+        throw lastError;
+      }
+
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    } catch (err) {
+      lastError = err;
+      if (attempt === retries) throw lastError;
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
+    }
+  }
+  throw lastError;
 }
 
 if (analyzeBtn) {
@@ -873,16 +920,11 @@ async function synthesizeChunk(text, credential, provider, voiceId, speakingRate
     ? ttsPayload
     : { action: "synthesize", payload: ttsPayload };
 
-  const response = await fetch(endpoint, {
+  const response = await fetchWithRetry(endpoint, {
     method: "POST",
     headers,
     body: JSON.stringify(body),
   });
-
-  if (!response.ok) {
-    const errorData = await response.json().catch(() => ({}));
-    throw new Error(errorData.error?.message || `Erro HTTP ${response.status}`);
-  }
 
   const data = await response.json();
   const binaryString = atob(data.audioContent);
@@ -945,7 +987,7 @@ if (convertBtn) {
         throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
       }
 
-      const maxChunkSize = provider === "elevenlabs" ? 2500 : 4500;
+      const maxChunkSize = provider === "elevenlabs" ? 2500 : 2200;
       const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
       const audioBuffers = [];
 
