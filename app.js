@@ -60,7 +60,7 @@ const downloadBtn = document.getElementById("downloadBtn");
 
 let cachedSegments = [];
 let currentUnitNoun = { singular: "trecho", plural: "trechos" };
-let allowedProviders = ["google", "elevenlabs"];
+let allowedProviders = ["google", "azure", "elevenlabs"];
 
 const analysisCache = new Map();
 let isAnalyzing = false;
@@ -109,6 +109,11 @@ const VOICES_BY_PROVIDER = {
     { id: "pt-BR-Wavenet-B", label: "WaveNet-B (Masculina - Cota 4M)", fileTag: "Google_Wavenet-B" },
     { id: "pt-BR-Wavenet-A", label: "WaveNet-A (Feminina - Cota 4M)", fileTag: "Google_Wavenet-A" },
   ],
+  azure: [
+    { id: "pt-BR-FranciscaNeural", label: "Francisca (Feminina - Natural e Fluida)", fileTag: "Azure_Francisca" },
+    { id: "pt-BR-AntonioNeural", label: "Antonio (Masculina - Claro e Estável)", fileTag: "Azure_Antonio" },
+    { id: "pt-BR-ThalitaNeural", label: "Thalita (Feminina - Expressiva)", fileTag: "Azure_Thalita" },
+  ],
   elevenlabs: [
     { id: "21m00Tcm4TlvDq8ikWAM", label: "Rachel (Feminina - Narrativa Calma)", fileTag: "ElevenLabs_Rachel" },
     { id: "EXAVITQu4vr4xnSDxMaL", label: "Sarah (Feminina - Suave e Expressiva)", fileTag: "ElevenLabs_Sarah" },
@@ -138,7 +143,7 @@ function populateVoices() {
 }
 
 function applyProviderPermissions(providers) {
-  allowedProviders = Array.isArray(providers) && providers.length ? providers : ["google"];
+  allowedProviders = Array.isArray(providers) && providers.length ? providers : ["google", "azure"];
   if (!providerSelect) return;
 
   Array.from(providerSelect.options).forEach((opt) => {
@@ -157,12 +162,12 @@ function applyProviderPermissions(providers) {
 async function syncAccessPermissions() {
   const credential = authCredentialInput?.value.trim() || "";
   if (!credential) {
-    applyProviderPermissions(["google", "elevenlabs"]);
+    applyProviderPermissions(["google", "azure", "elevenlabs"]);
     return;
   }
 
   if (credential.startsWith("sk_")) {
-    applyProviderPermissions(["google", "elevenlabs"]);
+    applyProviderPermissions(["google", "azure", "elevenlabs"]);
     return;
   }
 
@@ -212,6 +217,12 @@ const COST_TIERS = [
     label: "Google WaveNet (Masculina / Feminina)",
     usdPerMillion: 4.00,
     freeInfo: "Grátis até 4M caracteres/mês",
+  },
+  {
+    id: "azure_neural",
+    label: "Microsoft Azure Neural (Francisca / Antonio)",
+    usdPerMillion: 15.00,
+    freeInfo: "Grátis até 500 mil caracteres/mês (F0)",
   },
   {
     id: "neural2",
@@ -832,6 +843,35 @@ if (analyzeBtn) {
 }
 
 async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
+  if (provider === "azure") {
+    const response = await fetchWithRetry(PROXY_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Access-Code": credential,
+      },
+      body: JSON.stringify({
+        action: "synthesize_azure",
+        text,
+        voiceId,
+        speed: parseFloat(speakingRate) || 1.0,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.error?.message || `Erro HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    const binaryString = atob(data.audioContent);
+    const bytes = new Uint8Array(binaryString.length);
+    for (let i = 0; i < binaryString.length; i++) {
+      bytes[i] = binaryString.charCodeAt(i);
+    }
+    return bytes;
+  }
+
   if (provider === "elevenlabs") {
     const isDirectElevenLabsKey = credential.startsWith("sk_");
 
@@ -987,7 +1027,7 @@ if (convertBtn) {
         throw new Error("Não foi possível extrair texto legível do intervalo selecionado.");
       }
 
-      const maxChunkSize = provider === "elevenlabs" ? 2500 : 2200;
+      const maxChunkSize = provider === "elevenlabs" ? 2500 : provider === "azure" ? 2000 : 2200;
       const chunks = splitTextIntoChunks(cleaned, maxChunkSize);
       const audioBuffers = [];
 
