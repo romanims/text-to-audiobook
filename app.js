@@ -3,27 +3,34 @@ pdfjsLib.GlobalWorkerOptions.workerSrc =
 
 const PROXY_URL = "https://tts-proxy.marisromani.workers.dev";
 
-const tabConverter = document.getElementById("tabConverter");
-const tabGuide = document.getElementById("tabGuide");
-const converterView = document.getElementById("converterView");
-const guideView = document.getElementById("guideView");
+const tabs = ["tabConverter", "tabEstimate", "tabGuide"].map((id) => document.getElementById(id));
 
-function switchTab(target) {
-  const isGuide = target === "guide";
-  if (tabConverter) {
-    tabConverter.classList.toggle("active", !isGuide);
-    tabConverter.setAttribute("aria-selected", String(!isGuide));
+function switchTab(selected, focus = false) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).classList.toggle("hidden", !active);
   }
-  if (tabGuide) {
-    tabGuide.classList.toggle("active", isGuide);
-    tabGuide.setAttribute("aria-selected", String(isGuide));
-  }
-  if (converterView) converterView.classList.toggle("hidden", isGuide);
-  if (guideView) guideView.classList.toggle("hidden", !isGuide);
+  if (focus) selected.focus();
 }
 
-if (tabConverter) tabConverter.addEventListener("click", () => switchTab("converter"));
-if (tabGuide) tabGuide.addEventListener("click", () => switchTab("guide"));
+tabs.forEach((tab, index) => {
+  tab.addEventListener("click", () => switchTab(tab));
+  tab.addEventListener("keydown", (event) => {
+    const next = {
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    switchTab(tabs[next], true);
+  });
+});
+document.getElementById("estimateBack").addEventListener("click", () => switchTab(tabs[0], true));
 
 const authCredentialInput = document.getElementById("authCredential");
 const providerSelect = document.getElementById("providerSelect");
@@ -42,8 +49,9 @@ const estimateBox = document.getElementById("estimateBox");
 const estimateSummary = document.getElementById("estimateSummary");
 const estimateList = document.getElementById("estimateList");
 
-const analyzeBtn = document.getElementById("analyzeBtn");
-const analyzeBtnLabel = document.getElementById("analyzeBtnLabel");
+const estimateEmpty = document.getElementById("estimateEmpty");
+const estimateBack = document.getElementById("estimateBack");
+const analysisStatus = document.getElementById("analysisStatus");
 const aiPanel = document.getElementById("aiPanel");
 const detectedBookInfo = document.getElementById("detectedBookInfo");
 const genreSelect = document.getElementById("genreSelect");
@@ -63,34 +71,42 @@ let currentUnitNoun = { singular: "trecho", plural: "trechos" };
 let allowedProviders = ["google", "azure", "elevenlabs"];
 
 const analysisCache = new Map();
-let isAnalyzing = false;
+let analysisRequest = null;
+let isReading = false;
+let isConverting = false;
+let analyzedFile = null;
+
+function syncConvertState() {
+  convertBtn.disabled = isReading || Boolean(analysisRequest) || isConverting;
+}
 
 function getFileSignature(file) {
   if (!file) return "";
   return `${file.name}::${file.size}::${file.lastModified}`;
 }
 
-function applyAnalysisResult(analysis, fileName) {
+function applyAnalysisResult(analysis, fileName, previous) {
   if (
     startPageInput &&
+    startPageInput.value === previous.start &&
     analysis.paginaInicio &&
     Number.isInteger(analysis.paginaInicio) &&
     analysis.paginaInicio >= 1 &&
-    analysis.paginaInicio <= cachedSegments.length
+    analysis.paginaInicio <= (Number(endPageInput.value) || cachedSegments.length)
   ) {
     startPageInput.value = analysis.paginaInicio;
   }
 
-  if (genreSelect && ["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
+  if (genreSelect?.value === previous.genre && ["prosa", "poesia", "tecnico"].includes(analysis.genero)) {
     genreSelect.value = analysis.genero;
   }
 
   if (detectedBookInfo) {
-    detectedBookInfo.textContent = `Obra/Texto: ${analysis.obra || fileName} • Início sugerido: ${currentUnitNoun.singular} ${startPageInput?.value || 1}`;
+    detectedBookInfo.textContent = `Obra/Texto: ${analysis.obra || fileName} • Início da leitura: ${currentUnitNoun.singular} ${startPageInput?.value || 1}`;
   }
 
   const entries = Object.entries(analysis.pronuncias || {});
-  if (pronunciationBox) {
+  if (pronunciationBox?.value === previous.dictionary) {
     pronunciationBox.value = entries
       .map(([orig, fon]) => `${orig} = ${fon}`)
       .join("\n");
@@ -246,6 +262,7 @@ if (authCredentialInput) {
     clearTimeout(accessTimer);
     accessTimer = setTimeout(syncAccessPermissions, 250);
   });
+  authCredentialInput.addEventListener("change", () => runAutomaticAnalysis());
   if (authCredentialInput.value.trim()) {
     syncAccessPermissions();
   }
@@ -592,7 +609,11 @@ function formatCurrencyBRL(usdValue) {
 }
 
 function updateCostEstimate() {
-  if (!cachedSegments.length || !estimateBox || !estimateSummary || !estimateList) return;
+  const hasText = cachedSegments.length > 0;
+  estimateEmpty.classList.toggle("hidden", hasText);
+  estimateBack.classList.toggle("hidden", hasText);
+  estimateBox.classList.toggle("hidden", !hasText);
+  if (!hasText) return;
 
   const selectedSlice = getSelectedPagesSlice();
   const mergedWithoutHeaders = stripRunningHeadersAndFooters(selectedSlice);
@@ -626,25 +647,35 @@ function updateCostEstimate() {
     </li>`;
   }).join("");
 
-  estimateBox.classList.remove("hidden");
 }
 
 if (pdfFileInput) {
   pdfFileInput.addEventListener("change", async () => {
     const file = pdfFileInput.files[0];
+    analysisRequest?.abort();
+    analysisRequest = null;
+    analyzedFile = null;
     cachedSegments = [];
-
+    updateCostEstimate();
+    pageRangeRow.classList.add("hidden");
+    aiPanel.classList.add("hidden");
+    resultBox.classList.add("hidden");
+    statusBox.classList.add("hidden");
+    pronunciationBox.value = "";
+    genreSelect.value = "prosa";
+    detectedBookInfo.textContent = "";
     if (!file) {
-      if (pageRangeRow) pageRangeRow.classList.add("hidden");
-      if (estimateBox) estimateBox.classList.add("hidden");
+      analysisStatus.textContent = "Selecione um arquivo para começar.";
+      syncConvertState();
       return;
     }
 
-    if (aiPanel) aiPanel.classList.add("hidden");
-    if (resultBox) resultBox.classList.add("hidden");
-
+    isReading = true;
+    pdfFileInput.disabled = true;
+    syncConvertState();
+    analysisStatus.textContent = "Aguardando a leitura do arquivo…";
     try {
-      updateProgress(10, "Lendo arquivo e calculando estimativa...");
+      updateProgress(10, "Lendo arquivo…");
       cachedSegments = await extractSegmentsFromFile(file);
 
       if (!cachedSegments.length) {
@@ -670,7 +701,13 @@ if (pdfFileInput) {
     } catch (error) {
       console.error(error);
       updateProgress(0, `Erro ao ler arquivo: ${error.message}`);
+      analysisStatus.textContent = "Escolha um arquivo legível para iniciar a análise.";
+    } finally {
+      isReading = false;
+      pdfFileInput.disabled = false;
+      syncConvertState();
     }
+    if (cachedSegments.length) void runAutomaticAnalysis();
   });
 }
 
@@ -752,94 +789,61 @@ async function fetchWithRetry(url, options, retries = 2) {
   throw lastError;
 }
 
-if (analyzeBtn) {
-  analyzeBtn.addEventListener("click", async () => {
-    const credential = authCredentialInput?.value.trim() || "";
-    const file = pdfFileInput?.files[0];
+async function runAutomaticAnalysis() {
+  const file = pdfFileInput.files[0];
+  const credential = authCredentialInput.value.trim();
+  if (isReading || isConverting || !file || !cachedSegments.length || analyzedFile === file) return;
+  if (analysisRequest) {
+    analysisRequest.abort();
+    analysisRequest = null;
+  }
+  if (!credential || /^(AIza|sk_)/.test(credential)) {
+    analysisStatus.textContent = "A análise automática requer a senha de acesso. Você pode gerar o áudio sem ela se tiver uma chave de API compatível.";
+    aiPanel.classList.remove("hidden");
+    syncConvertState();
+    return;
+  }
 
-    if (!credential) {
-      alert("Por favor, insira a senha de acesso primeiro.");
-      return;
-    }
-    if (!file) {
-      alert("Por favor, selecione um arquivo de texto ou documento primeiro.");
-      return;
-    }
+  const signature = getFileSignature(file);
+  const previous = { start: startPageInput.value, genre: genreSelect.value, dictionary: pronunciationBox.value };
+  const request = new AbortController();
+  analysisRequest = request;
+  syncConvertState();
+  analysisStatus.textContent = "Analisando o início do texto e as pronúncias…";
+  const timer = setTimeout(() => request.abort(), 25000);
 
-    if (isAnalyzing) return;
-
-    const signature = getFileSignature(file);
-    if (signature && analysisCache.has(signature)) {
-      if (!cachedSegments.length) {
-        cachedSegments = await extractSegmentsFromFile(file);
-      }
-      const cached = analysisCache.get(signature);
-      const totalTerms = applyAnalysisResult(cached, file.name);
-      updateProgress(
-        100,
-        `Análise recuperada do cache! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${totalTerms} termos mapeados.`
-      );
-      return;
-    }
-
-    isAnalyzing = true;
-    analyzeBtn.disabled = true;
-    if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisando com IA...";
-
-    try {
-      updateProgress(15, `Preparando amostra dos primeiros ${currentUnitNoun.plural}...`);
-      if (!cachedSegments.length) {
-        cachedSegments = await extractSegmentsFromFile(file);
-      }
-
+  try {
+    let analysis = analysisCache.get(signature);
+    if (!analysis) {
       const prefix = currentUnitNoun.singular.toUpperCase();
-      const previewSegments = cachedSegments
-        .slice(0, 15)
+      const sampleText = cachedSegments.slice(0, 15)
         .map((content, idx) => `[${prefix} ${idx + 1}]\n${content}`)
-        .join("\n\n");
-
-      const sampleClean = previewSegments.normalize("NFKC").trim();
-
-      updateProgress(55, "Identificando obra, ponto inicial e pronúncias...");
+        .join("\n\n").normalize("NFKC").trim().slice(0, 12000);
       const response = await fetch(PROXY_URL, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Access-Code": credential,
-        },
-        body: JSON.stringify({
-          action: "analyze",
-          fileName: file.name,
-          sampleText: sampleClean.slice(0, 12000),
-        }),
+        headers: { "Content-Type": "application/json", "X-Access-Code": credential },
+        body: JSON.stringify({ action: "analyze", fileName: file.name, sampleText }),
+        signal: request.signal,
       });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error?.message || `Erro HTTP ${response.status}`);
-      }
-
-      const analysis = await response.json();
-
-      if (signature) {
-        analysisCache.set(signature, analysis);
-      }
-
-      const entriesCount = applyAnalysisResult(analysis, file.name);
-      updateProgress(
-        100,
-        `Análise concluída! Início no ${currentUnitNoun.singular} ${startPageInput?.value || 1} e ${entriesCount} termos mapeados.`
-      );
-    } catch (error) {
-      console.error(error);
-      updateProgress(0, `Erro na análise: ${error.message}`);
-      alert(`Não foi possível analisar com IA: ${error.message}`);
-    } finally {
-      isAnalyzing = false;
-      analyzeBtn.disabled = false;
-      if (analyzeBtnLabel) analyzeBtnLabel.textContent = "Analisar texto, trechos e pronúncias";
+      if (!response.ok) throw new Error(`Erro HTTP ${response.status}`);
+      analysis = await response.json();
     }
-  });
+    if (analysisRequest !== request || pdfFileInput.files[0] !== file) return;
+    analysisCache.set(signature, analysis);
+    analyzedFile = file;
+    const terms = applyAnalysisResult(analysis, file.name, previous);
+    analysisStatus.textContent = `Análise concluída: ${terms} ${terms === 1 ? "sugestão" : "sugestões"} de pronúncia. Revise os ajustes antes de gerar, se quiser.`;
+  } catch (error) {
+    if (analysisRequest !== request) return;
+    analysisStatus.textContent = "Não foi possível concluir a análise. Você ainda pode ajustar a leitura e gerar o áudio normalmente.";
+    aiPanel.classList.remove("hidden");
+  } finally {
+    clearTimeout(timer);
+    if (analysisRequest === request) {
+      analysisRequest = null;
+      syncConvertState();
+    }
+  }
 }
 
 async function synthesizeChunk(text, credential, provider, voiceId, speakingRate) {
@@ -1007,7 +1011,10 @@ if (convertBtn) {
       return;
     }
 
-    convertBtn.disabled = true;
+    if (isReading || analysisRequest || isConverting) return;
+    isConverting = true;
+    pdfFileInput.disabled = true;
+    syncConvertState();
     if (resultBox) resultBox.classList.add("hidden");
 
     try {
@@ -1071,7 +1078,9 @@ if (convertBtn) {
       updateProgress(0, `Erro: ${error.message}`);
       alert(`Falha na conversão: ${error.message}`);
     } finally {
-      convertBtn.disabled = false;
+      isConverting = false;
+      pdfFileInput.disabled = false;
+      syncConvertState();
     }
   });
 }
